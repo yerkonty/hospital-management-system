@@ -3,6 +3,7 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ds.hash_table import HashTable
+from ds.min_heap import MinHeap
 
 def test_hash_table():
     table = HashTable()
@@ -31,6 +32,36 @@ def test_hash_table():
 
     print("HashTable: all tests passed")
 
+def test_min_heap():
+        heap = MinHeap()
+        assert heap.is_empty()
+
+        for number in [5, 3, 9, 1, 7, 2, 8]:
+            heap.push(number, f"item {number}")
+        assert len(heap) == 7
+        assert heap.peek() == (1, "item 1")
+
+        result = []
+        while not heap.is_empty():
+            priority, value = heap.pop()
+            result.append(priority)
+        assert result == [1, 2, 3, 5, 7, 8, 9]
+
+        try:
+            heap.pop()
+            assert False, "pop from empty heap must raise IndexError"
+        except IndexError:
+            pass
+
+        medicines = MinHeap()
+        medicines.push(120, {"name": "Paracetamol"})
+        medicines.push(2, {"name": "Amlodipine"})
+        medicines.push(10, {"name": "Tramadol"})
+        stock, medicine = medicines.pop()
+        assert stock == 2 and medicine["name"] == "Amlodipine"
+
+        print("MinHeap: all tests passed")    
 
 if __name__ == "__main__":
     test_hash_table()
+    test_min_heap() 
