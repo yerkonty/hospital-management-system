@@ -78,7 +78,7 @@ with get_conn() as conn:
 
         doctors = []
         for i in range(15):
-            department_id, specialization = random.choice(department_info)
+            department_id, specialization = department_info[i % len(department_info)]
             start_hour = random.choice([8, 9, 10])
             work_start = time(start_hour, 0)
             work_end = time(start_hour + 8, 0)
