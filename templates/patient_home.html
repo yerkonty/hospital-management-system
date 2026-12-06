@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Hello, {{ session['name'].split()[0] }}</h1>
+    <p class="subtitle">
+      {% if upcoming %}You have {{ upcoming | length }} upcoming visit{{ 's' if upcoming | length > 1 }}
+      {% else %}You have no upcoming visits{% endif %}
+    </p>
+  </div>
+  <a class="btn" href="/book">Book a visit</a>
+</div>
+
+<div class="grid grid-2">
+  <div>
+    <p class="section-title">Upcoming visits</p>
+    {% for visit in upcoming %}
+    <div class="card visit">
+      <div class="date-block">
+        <div class="day">{{ visit.appt_date.strftime('%b %d') }}</div>
+        <div class="time">{{ visit.appt_time.strftime('%H:%M') }}</div>
+      </div>
+      <div class="visit-body">
+        <div class="visit-title">{{ visit.doctor }}</div>
+        <div class="muted small">{{ visit.department }}{% if visit.reason %} · {{ visit.reason }}{% endif %}</div>
+      </div>
+      <div class="visit-actions">
+        <span class="pill pill-blue">Booked</span>
+        <form method="post" action="{{ url_for('cancel', appointment_id=visit.appointment_id) }}"
+              data-confirm-title="Cancel this visit?"
+              data-confirm="Your visit with {{ visit.doctor }} on {{ visit.appt_date.strftime('%b %d') }} at {{ visit.appt_time.strftime('%H:%M') }} will be cancelled. The time slot will become available to other patients."
+              data-confirm-ok="Yes, cancel visit"
+              data-confirm-cancel="No, keep it">
+          <button class="link-btn" type="submit">Cancel</button>
+        </form>
+      </div>
+    </div>
+    {% else %}
+    <div class="card empty">No upcoming visits. <a href="/book">Book one</a></div>
+    {% endfor %}
+  </div>
+
+  <div>
+    <p class="section-title">Last visit</p>
+    <div class="card">
+      {% if last_visit %}
+      <div class="muted small">{{ last_visit.appt_date.strftime('%b %d, %Y') }} · {{ last_visit.doctor }}</div>
+      <div class="diagnosis">{{ last_visit.diagnosis_text }}</div>
+      {% if last_visit.medicines %}
+      <ul class="med-list">
+        {% for med in last_visit.medicines %}
+        <li><span>{{ med.name }}</span><span class="muted">{{ med.dosage }} · {{ med.days }} d</span></li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      <p class="small"><a href="/history">Full history</a></p>
+      {% else %}
+      <div class="empty">No completed visits yet</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -33,15 +33,18 @@ def doctor_schedule(doctor_id,day):
 
 def patient_history(patient_id):
     return query("""
-        select a.appt_date, d.full_name as doctor, dg.diagnosis_text,
+        select a.appointment_id, a.appt_date, a.appt_time,
+               d.full_name as doctor, dep.name as department,
+               dg.diagnosis_text, dg.notes,
                m.name as medicine, pr.dosage, pr.duration_days
         from appointment a
         join doctor d       on d.doctor_id = a.doctor_id
+        join department dep on dep.department_id = d.department_id
         join diagnosis dg   on dg.appointment_id = a.appointment_id
         left join prescription pr on pr.diagnosis_id = dg.diagnosis_id
         left join medicine m      on m.medicine_id = pr.medicine_id
         where a.patient_id = %s
-        order by a.appt_date desc
+        order by a.appt_date desc, a.appointment_id
     """, (patient_id,))
 
 def visits_per_department():
@@ -79,6 +82,31 @@ def doctor_workload():
         group by d.doctor_id, d.full_name, d.specialization
         order by completed_visits desc
     """)
+
+def upcoming_visits(patient_id):
+    return query("""
+        select a.appointment_id, a.appt_date, a.appt_time, a.reason,
+               d.full_name as doctor, dep.name as department
+        from appointment a
+        join doctor d       on d.doctor_id = a.doctor_id
+        join department dep on dep.department_id = d.department_id
+        where a.patient_id = %s
+          and a.status = 'booked'
+          and a.appt_date >= current_date
+        order by a.appt_date, a.appt_time
+    """, (patient_id,))
+
+
+def cancel_visit(appointment_id, patient_id):
+    rows = query("""
+        update appointment
+        set status = 'cancelled'
+        where appointment_id = %s
+          and patient_id = %s
+          and status = 'booked'
+        returning appointment_id
+    """, (appointment_id, patient_id))
+    return len(rows) == 1
 
 
 if __name__ == "__main__":

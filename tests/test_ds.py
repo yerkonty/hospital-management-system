@@ -4,6 +4,7 @@ import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ds.hash_table import HashTable
 from ds.min_heap import MinHeap
+from ds.trie import Trie
 
 def test_hash_table():
     table = HashTable()
@@ -62,6 +63,33 @@ def test_min_heap():
 
         print("MinHeap: all tests passed")    
 
+def test_trie():
+    trie = Trie()
+    trie.insert("Paracetamol", "Paracetamol")
+    trie.insert("Pantoprazole", "Pantoprazole")
+    trie.insert("Amlodipine", "Amlodipine")
+    trie.insert("Para", "Para")
+
+    assert sorted(trie.starts_with("pa")) == ["Pantoprazole", "Para", "Paracetamol"]
+    assert sorted(trie.starts_with("PARA")) == ["Para", "Paracetamol"]
+    assert trie.starts_with("xyz") == []
+
+    assert trie.contains("para") is True
+    assert trie.contains("parac") is False
+    assert len(trie) == 4
+
+    trie.insert("Aliev Bobur", {"id": 1})
+    trie.insert("Aliev Bobur", {"id": 2})
+    ids = sorted(v["id"] for v in trie.starts_with("aliev"))
+    assert ids == [1, 2]
+
+    for i in range(20):
+        trie.insert(f"test{i}", i)
+    assert len(trie.starts_with("test", limit=5)) == 5
+
+    print("Trie: all tests passed")  
+
 if __name__ == "__main__":
     test_hash_table()
     test_min_heap() 
+    test_trie()     

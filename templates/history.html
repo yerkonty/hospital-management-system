@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}My history{% endblock %}
+
+{% block content %}
+<h1>My history</h1>
+<p class="subtitle">{{ visits | length }} completed visit{{ 's' if visits | length != 1 }}</p>
+
+{% if visits %}
+<div class="timeline">
+  {% for visit in visits %}
+  <div class="card timeline-item">
+    <div class="page-head">
+      <div class="muted small">
+        {{ visit.appt_date.strftime('%b %d, %Y') }} · {{ visit.appt_time.strftime('%H:%M') }}
+        · {{ visit.doctor }} · {{ visit.department }}
+      </div>
+      <span class="pill pill-green">Completed</span>
+    </div>
+    <div class="diagnosis">{{ visit.diagnosis_text }}</div>
+    {% if visit.notes %}<p class="muted small">{{ visit.notes }}</p>{% endif %}
+
+    {% if visit.medicines %}
+    <table>
+      <thead><tr><th>Medicine</th><th>Dosage</th><th>Days</th></tr></thead>
+      <tbody>
+        {% for med in visit.medicines %}
+        <tr><td>{{ med.name }}</td><td>{{ med.dosage }}</td><td>{{ med.days }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted small">No medicines prescribed</p>
+    {% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty">No completed visits yet</div>
+{% endif %}
+{% endblock %}

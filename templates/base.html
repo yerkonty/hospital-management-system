@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}HMS{% endblock %} · Hospital Management System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="page">
+    {% block topbar %}{% endblock %}
+
+    {% if session.get('role') %}
+    {% set menus = {
+      'patient': [('/', 'Dashboard'), ('/book', 'Book a visit'), ('/history', 'My history')],
+      'doctor': [('/', 'Today'), ('/patients', 'Patients')],
+      'receptionist': [('/', 'Patients'), ('/patients/new', 'New patient'), ('/book', 'Book a visit')],
+      'admin': [('/', 'Dashboard'), ('/medicines', 'Medicines')]
+    } %}
+    <nav class="navbar">
+      <a class="brand" href="/"><span class="logo">+</span>HMS</a>
+      <div class="nav-links">
+        {% for href, label in menus[session['role']] %}
+        <a href="{{ href }}" class="{{ 'active' if request.path == href }}">{{ label }}</a>
+        {% endfor %}
+      </div>
+      <div class="nav-user">
+        <span>{{ session['name'] }}</span>
+        <span class="pill">{{ session['role'] | capitalize }}</span>
+        <a class="btn btn-outline" href="{{ url_for('logout') }}">Log out</a>
+      </div>
+    </nav>
+    {% endif %}
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+      <div class="flash {{ 'flash-success' if category == 'success' }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </div>
+
+  <dialog id="confirm-dialog" class="modal">
+    <div class="modal-icon">!</div>
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text" class="muted"></p>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" id="confirm-no">No</button>
+      <button type="button" class="btn btn-danger" id="confirm-yes">Confirm</button>
+    </div>
+  </dialog>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
