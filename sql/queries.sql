@@ -1,15 +1,15 @@
-\echo '===== Q1: free slots of doctor 1 on 2026-12-05 ====='
+\echo '===== Q1: free slots of doctor 1 tomorrow ====='
 select slot::time as free_time
 from doctor d,
-     generate_series(date '2026-12-05' + d.work_start,
-                     date '2026-12-05' + d.work_end - interval '30 minutes',
+     generate_series(current_date + 1 + d.work_start,
+                     current_date + 1 + d.work_end - interval '30 minutes',
                      interval '30 minutes') as slot
 where d.doctor_id = 1
   and slot::time not in (
       select appt_time
       from appointment
       where doctor_id = 1
-        and appt_date = '2026-12-05'
+        and appt_date = current_date + 1
         and status <> 'cancelled'
   )
 order by free_time;

@@ -1,0 +1,79 @@
+# Hospital Management System
+
+Final project for **Database Systems** and **Data Structures** (CAU Tashkent).
+A web app for a small clinic. Patients book visits, doctors keep a daily queue and write
+diagnoses and prescriptions, reception registers patients, and the admin watches statistics
+and the medicine stock.
+
+**Stack:** Python 3.11+, Flask, PostgreSQL 16+ (psycopg 3), Jinja2 templates, plain CSS and JS.
+
+## Data structures (written from scratch, no `dict` / `heapq` inside)
+
+| Structure | File | Where it is used | Cost |
+|---|---|---|---|
+| Hash table (chaining, resize at load factor 0.75) | `src/hms/ds/hash_table.py` | login by email, patients and medicines by id, duplicate checks, children of every trie node | put / get O(1) average |
+| Min-heap (array-based binary heap) | `src/hms/ds/min_heap.py` | doctor's queue ordered by visit time, admin's "running out soon" by stock | push / pop O(log n), peek O(1) |
+| Trie (prefix tree) | `src/hms/ds/trie.py` | medicine autocomplete for doctors, patient search for reception and doctors | insert / prefix lookup O(L) |
+
+PostgreSQL is the source of truth. `src/hms/indexes.py` builds the structures from `select`
+queries when the app starts, and every write updates the database first and then the index.
+
+## Project structure
+
+```
+sql/
+  schema.sql        8 tables, constraints, unique index (R1), trigger (R2)
+  queries.sql       Q1-Q6 for psql
+  tests_sql.sql     T1-T4 + R2 constraint tests, rolled back at the end
+scripts/
+  init_db.py        recreate the schema and fill it with seed data
+  seed.py           demo data (Faker)
+src/hms/
+  app.py            Flask app: blueprints, error pages
+  db.py             connection, query(), transaction()
+  queries.py        all SQL used by the app (Q1-Q6 and the rest)
+  indexes.py        in-memory hash tables and tries
+  access.py         require_role(): role check and R6
+  ds/               HashTable, MinHeap, Trie
+  routes/           auth, patient, booking, doctor, reception, admin, api
+  templates/        Jinja2 pages
+  static/           style.css, app.js (confirm dialog), visit.js, search.js
+tests/
+  test_ds.py        unit tests of the three data structures
+  test_app.py       end-to-end test T5 and role checks
+docs/DEFENSE.md     where each requirement lives + questions for the defense
+```
+
+## Setup
+
+```powershell
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env          # then put your PostgreSQL password and a secret key in .env
+psql -U postgres -c "create database hospital;"
+python scripts/init_db.py       # schema + seed data
+python -m hms                   # http://127.0.0.1:5000
+```
+
+Generate a secret key with `python -c "import secrets; print(secrets.token_hex(32))"`.
+
+The seed puts demo visits on **today's** date. Run `python scripts/init_db.py` again on the day
+of a demo, then restart the app, because the in-memory indexes are built at startup.
+
+## Demo accounts (password `password123`)
+
+| Role | Email |
+|---|---|
+| Admin | admin@hospital.uz |
+| Receptionist | reception1@hospital.uz |
+| Doctor (has visits today) | doctor1@hospital.uz |
+| Patient (has history and upcoming visits) | patient1@mail.uz |
+
+## Tests
+
+```powershell
+python tests/test_ds.py
+python tests/test_app.py
+psql -U postgres -d hospital -P pager=off -f sql/tests_sql.sql
+```

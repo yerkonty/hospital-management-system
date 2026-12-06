@@ -127,6 +127,17 @@ def test_t5_full_visit():
         delete_visit(appointment_id)
 
 
+def test_heap_matches_q5():
+    from hms.routes.admin import running_out
+
+    lowest, _ = running_out(5)
+    heap_stocks = [m["stock_qty"] for m in lowest]
+    sql_stocks = [r["stock_qty"] for r in query("select stock_qty from medicine order by stock_qty limit 5")]
+    assert heap_stocks == sql_stocks, f"heap {heap_stocks} != sql {sql_stocks}"
+    print("MinHeap low stock = Q5 order by stock_qty: all tests passed")
+
+
 if __name__ == "__main__":
     test_roles_and_r6()
     test_t5_full_visit()
+    test_heap_matches_q5()
