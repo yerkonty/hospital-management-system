@@ -1,22 +1,29 @@
 import os
+from datetime import date
 
 from dotenv import load_dotenv
 from flask import Flask, redirect, render_template, url_for
 
 from hms import indexes
-from hms.routes import api, auth, booking, patient
+from hms.routes import api, auth, booking, doctor, patient
 
 load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
 
-for module in (auth, patient, booking, api):
+for module in (auth, patient, booking, doctor, api):
     app.register_blueprint(module.bp)
 
 app.jinja_env.globals["view_functions"] = app.view_functions
 
 indexes.build()
+
+
+@app.template_filter("age")
+def age(birth_date):
+    today = date.today()
+    return today.year - birth_date.year - ((today.month, today.day) < (birth_date.month, birth_date.day))
 
 
 @app.errorhandler(401)

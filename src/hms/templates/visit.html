@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Visit{% endblock %}
+
+{% block content %}
+<p class="small"><a href="{{ url_for('doctor.home', day=visit.appt_date.isoformat()) }}">&larr; Back to schedule</a></p>
+<h1>Visit · {{ visit.appt_time.strftime('%H:%M') }}</h1>
+<p class="subtitle">{{ visit.appt_date.strftime('%A, %b %d, %Y') }}</p>
+
+<div class="grid grid-side">
+  <div class="card">
+    <p class="section-title">Patient</p>
+    <div class="visit-title">{{ visit.patient }}</div>
+    <dl class="summary">
+      <dt>Age</dt><dd>{{ visit.birth_date | age }} · {{ 'Male' if visit.gender == 'M' else 'Female' }}</dd>
+      <dt>Phone</dt><dd>{{ visit.phone }}</dd>
+      <dt>Reason</dt><dd>{{ visit.reason or '—' }}</dd>
+    </dl>
+    <a href="{{ url_for('doctor.patient_card', patient_id=visit.patient_id) }}">Full history</a>
+  </div>
+
+  <div>
+    {% if visit.status == 'completed' %}
+    <div class="card">
+      <div class="page-head">
+        <p class="section-title">Diagnosis</p>
+        <span class="pill pill-green">Completed</span>
+      </div>
+      <div class="diagnosis">{{ visit.diagnosis_text }}</div>
+      {% if visit.notes %}<p class="muted">{{ visit.notes }}</p>{% endif %}
+      {% if prescriptions %}
+      <table>
+        <thead><tr><th>Medicine</th><th>Dosage</th><th>Days</th></tr></thead>
+        <tbody>
+          {% for p in prescriptions %}
+          <tr><td>{{ p.name }} <span class="muted small">{{ p.form }}</span></td><td>{{ p.dosage }}</td><td>{{ p.duration_days }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="muted small">No medicines prescribed</p>
+      {% endif %}
+    </div>
+
+    {% elif not can_complete %}
+    <div class="card empty">This visit is on {{ visit.appt_date.strftime('%b %d') }}. You can fill in the diagnosis on that day.</div>
+
+    {% else %}
+    <form method="post"
+          data-confirm-title="Complete this visit?"
+          data-confirm="The diagnosis and prescriptions will be saved and the visit will be marked as completed. This cannot be changed later."
+          data-confirm-ok="Complete visit"
+          data-confirm-cancel="Go back">
+      <div class="card">
+        <p class="section-title">Diagnosis</p>
+        <div class="field">
+          <label for="diagnosis_text">Diagnosis</label>
+          <input class="input" id="diagnosis_text" name="diagnosis_text" required maxlength="200"
+                 placeholder="e.g. Hypertension, stage 1">
+        </div>
+        <div class="field">
+          <label for="notes">Notes <span class="muted">(optional)</span></label>
+          <textarea class="input" id="notes" name="notes" rows="3" placeholder="Recommendations for the patient"></textarea>
+        </div>
+      </div>
+
+      <div class="card">
+        <p class="section-title">Prescription</p>
+        <div class="autocomplete">
+          <input class="input" id="med-search" autocomplete="off" placeholder="Start typing a medicine, e.g. Para">
+          <ul class="autocomplete-list" id="med-results" hidden></ul>
+        </div>
+        <p class="muted small">Suggestions come from a trie: each key press is a prefix lookup in memory, no database query.</p>
+
+        <table id="med-table">
+          <thead><tr><th>Medicine</th><th>Dosage</th><th style="width:110px">Days</th><th></th></tr></thead>
+          <tbody id="med-rows"></tbody>
+        </table>
+        <p class="muted small" id="med-empty">No medicines added. A visit can be completed without a prescription.</p>
+      </div>
+
+      <div class="form-actions">
+        <button class="btn" type="submit">Complete visit</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='visit.js') }}"></script>
+{% endblock %}

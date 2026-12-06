@@ -1,4 +1,6 @@
-from hms.db import query
+from datetime import date
+
+from hms.db import query, transaction
 
 def free_slots(doctor_id, day):
     return query("""
@@ -22,7 +24,7 @@ def free_slots(doctor_id, day):
 def doctor_schedule(doctor_id,day):
     return query("""
         select a.appointment_id, a.appt_time, p.patient_id,
-               p.full_name as patient, a.reason, a.status
+               p.full_name as patient, p.birth_date, p.gender, a.reason, a.status
         from appointment a
         join patient p on p.patient_id = a.patient_id
         where a.doctor_id = %s
@@ -154,6 +156,103 @@ def book_visit(patient_id, doctor_id, day, appt_time, reason):
         returning appointment_id
     """, (patient_id, doctor_id, day, appt_time, reason or None))
     return rows[0]["appointment_id"]
+
+
+# ---------- doctor ----------
+
+class VisitError(Exception):
+    pass
+
+
+def visit_details(appointment_id, doctor_id):
+    # doctor_id in the where clause is R6: a doctor opens only their own visits.
+    rows = query("""
+        select a.appointment_id, a.appt_date, a.appt_time, a.status, a.reason,
+               p.patient_id, p.full_name as patient, p.birth_date, p.gender, p.phone,
+               dg.diagnosis_text, dg.notes
+        from appointment a
+        join patient p          on p.patient_id = a.patient_id
+        left join diagnosis dg  on dg.appointment_id = a.appointment_id
+        where a.appointment_id = %s
+          and a.doctor_id = %s
+    """, (appointment_id, doctor_id))
+    return rows[0] if rows else None
+
+
+def visit_prescriptions(appointment_id):
+    return query("""
+        select m.name, m.form, pr.dosage, pr.duration_days
+        from prescription pr
+        join diagnosis dg on dg.diagnosis_id = pr.diagnosis_id
+        join medicine m   on m.medicine_id = pr.medicine_id
+        where dg.appointment_id = %s
+        order by m.name
+    """, (appointment_id,))
+
+
+def complete_visit(appointment_id, doctor_id, diagnosis_text, notes, items):
+    # one transaction: diagnosis + all prescriptions + status change are saved
+    # together or not at all (atomicity). "for update" locks the visit row so
+    # two browser tabs cannot complete the same visit at the same time.
+    with transaction() as cur:
+        cur.execute("""
+            select status, appt_date
+            from appointment
+            where appointment_id = %s and doctor_id = %s
+            for update
+        """, (appointment_id, doctor_id))
+        visit = cur.fetchone()
+        if visit is None:
+            raise VisitError("Visit not found")
+        if visit["status"] != "booked":
+            raise VisitError("This visit is already closed")
+        if visit["appt_date"] > date.today():
+            raise VisitError("A future visit cannot be completed yet")
+
+        cur.execute("""
+            insert into diagnosis (appointment_id, diagnosis_text, notes)
+            values (%s, %s, %s)
+            returning diagnosis_id
+        """, (appointment_id, diagnosis_text, notes or None))
+        diagnosis_id = cur.fetchone()["diagnosis_id"]
+
+        for item in items:
+            cur.execute("""
+                insert into prescription (diagnosis_id, medicine_id, dosage, duration_days)
+                values (%s, %s, %s, %s)
+            """, (diagnosis_id, item["medicine_id"], item["dosage"], item["days"]))
+
+        cur.execute("""
+            update appointment
+            set status = 'completed'
+            where appointment_id = %s
+        """, (appointment_id,))
+
+
+def doctor_patients(doctor_id):
+    return query("""
+        select p.patient_id, p.full_name, p.birth_date, p.gender, p.phone,
+               count(*) filter (where a.status = 'completed') as visits,
+               max(a.appt_date) filter (where a.status = 'completed') as last_visit,
+               min(a.appt_date) filter (where a.status = 'booked'
+                                          and a.appt_date >= current_date) as next_visit
+        from appointment a
+        join patient p on p.patient_id = a.patient_id
+        where a.doctor_id = %s
+          and a.status <> 'cancelled'
+        group by p.patient_id, p.full_name, p.birth_date, p.gender, p.phone
+        order by p.full_name
+    """, (doctor_id,))
+
+
+def doctor_has_patient(doctor_id, patient_id):
+    rows = query("""
+        select 1
+        from appointment
+        where doctor_id = %s and patient_id = %s and status <> 'cancelled'
+        limit 1
+    """, (doctor_id, patient_id))
+    return len(rows) == 1
 
 
 if __name__ == "__main__":

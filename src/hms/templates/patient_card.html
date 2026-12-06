@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ patient.full_name }}{% endblock %}
+
+{% block content %}
+<p class="small"><a href="{{ url_for('doctor.patients') }}">&larr; My patients</a></p>
+
+<div class="profile">
+  <div class="avatar">{{ patient.full_name.split()[0][0] }}{{ patient.full_name.split()[-1][0] }}</div>
+  <div>
+    <h1>{{ patient.full_name }}</h1>
+    <p class="subtitle">
+      Age {{ patient.birth_date | age }} · {{ 'Male' if patient.gender == 'M' else 'Female' }}
+      · {{ patient.phone }} · {{ visits | length }} completed visit{{ 's' if visits | length != 1 }}
+    </p>
+  </div>
+</div>
+
+<div class="note">You can see this patient because they have visits with you.</div>
+
+{% for visit in visits %}
+<div class="card history-card">
+  <div class="page-head">
+    <div class="muted small">{{ visit.appt_date.strftime('%b %d, %Y') }} · {{ visit.doctor }} · {{ visit.department }}</div>
+    <span class="pill pill-green">Completed</span>
+  </div>
+  <div class="diagnosis">{{ visit.diagnosis_text }}</div>
+  {% if visit.notes %}<p class="muted small">{{ visit.notes }}</p>{% endif %}
+  {% if visit.medicines %}
+  <ul class="med-list">
+    {% for med in visit.medicines %}
+    <li><span>{{ med.name }}</span><span class="muted">{{ med.dosage }} · {{ med.days }} d</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div>
+{% else %}
+<div class="card empty">No completed visits yet</div>
+{% endfor %}
+{% endblock %}

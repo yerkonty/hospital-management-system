@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Schedule{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ 'Today' if day == today else day.strftime('%A') }}, {{ day.strftime('%b %d') }}</h1>
+    <p class="subtitle">
+      {{ (waiting | length) + (1 if next_visit else 0) }} waiting · {{ finished | length }} completed
+    </p>
+  </div>
+  <div class="day-nav">
+    <a class="btn btn-outline" href="{{ url_for('doctor.home', day=prev_day.isoformat()) }}">&larr;</a>
+    <a class="btn btn-outline" href="{{ url_for('doctor.home') }}">Today</a>
+    <a class="btn btn-outline" href="{{ url_for('doctor.home', day=next_day.isoformat()) }}">&rarr;</a>
+  </div>
+</div>
+
+{% if next_visit %}
+<div class="next-card">
+  <div>
+    <div class="next-label">Next patient</div>
+    <div class="next-time">{{ next_visit.appt_time.strftime('%H:%M') }}</div>
+    <div class="next-name">{{ next_visit.patient }}, {{ next_visit.birth_date | age }}</div>
+    <div class="next-reason">{{ next_visit.reason or 'No reason given' }}</div>
+  </div>
+  <div class="next-actions">
+    <a class="btn btn-white" href="{{ url_for('doctor.visit', appointment_id=next_visit.appointment_id) }}">
+      {{ 'Start visit' if day <= today else 'Open visit' }}
+    </a>
+    <a class="btn btn-ghost" href="{{ url_for('doctor.patient_card', patient_id=next_visit.patient_id) }}">Patient card</a>
+  </div>
+</div>
+{% else %}
+<div class="card empty">No patients waiting on this day.</div>
+{% endif %}
+
+{% if waiting %}
+<p class="section-title">Queue</p>
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Time</th><th>Patient</th><th>Age</th><th>Reason</th><th></th></tr></thead>
+    <tbody>
+      {% for v in waiting %}
+      <tr>
+        <td><strong>{{ v.appt_time.strftime('%H:%M') }}</strong></td>
+        <td><a href="{{ url_for('doctor.patient_card', patient_id=v.patient_id) }}">{{ v.patient }}</a></td>
+        <td>{{ v.birth_date | age }}</td>
+        <td class="muted">{{ v.reason or '—' }}</td>
+        <td class="right"><a href="{{ url_for('doctor.visit', appointment_id=v.appointment_id) }}">Open</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if finished %}
+<p class="section-title">Completed</p>
+<div class="card table-card faded">
+  <table>
+    <tbody>
+      {% for v in finished %}
+      <tr>
+        <td><strong>{{ v.appt_time.strftime('%H:%M') }}</strong></td>
+        <td>{{ v.patient }}</td>
+        <td class="muted">{{ v.reason or '—' }}</td>
+        <td class="right"><span class="pill pill-green">Completed</span>
+          <a class="small" href="{{ url_for('doctor.visit', appointment_id=v.appointment_id) }}">View</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<p class="muted small">The queue is ordered by a min-heap keyed by visit time.</p>
+{% endblock %}

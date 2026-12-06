@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}My patients{% endblock %}
+
+{% block content %}
+<h1>My patients</h1>
+<p class="subtitle">{{ patients | length }} patient{{ 's' if patients | length != 1 }} with visits to you</p>
+
+<form class="search-bar" method="get">
+  <input class="input" name="q" value="{{ q }}" placeholder="Search by first or last name" autofocus>
+  <button class="btn" type="submit">Search</button>
+  {% if q %}<a class="btn btn-outline" href="{{ url_for('doctor.patients') }}">Clear</a>{% endif %}
+</form>
+
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Name</th><th>Age</th><th>Phone</th><th>Visits</th><th>Last visit</th><th>Next visit</th></tr></thead>
+    <tbody>
+      {% for p in patients %}
+      <tr>
+        <td><a href="{{ url_for('doctor.patient_card', patient_id=p.patient_id) }}">{{ p.full_name }}</a></td>
+        <td>{{ p.birth_date | age }}</td>
+        <td class="muted">{{ p.phone }}</td>
+        <td>{{ p.visits }}</td>
+        <td>{{ p.last_visit.strftime('%b %d, %Y') if p.last_visit else '—' }}</td>
+        <td>{{ p.next_visit.strftime('%b %d') if p.next_visit else '—' }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6" class="empty">No patients found</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
