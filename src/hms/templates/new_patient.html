@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}New patient{% endblock %}
+
+{% macro field(name, label, type='text', extra='') %}
+<div class="field">
+  <label for="{{ name }}">{{ label }}</label>
+  <input class="input {{ 'input-error' if errors[name] }}" id="{{ name }}" name="{{ name }}" type="{{ type }}"
+         value="{{ form[name] if type != 'password' }}" required {{ extra | safe }}>
+  {% if errors[name] %}<div class="field-error">{{ errors[name] }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{% block content %}
+<h1>New patient</h1>
+<p class="subtitle">After registration the patient can sign in with this email and password.</p>
+
+<form class="card form-card" method="post" novalidate>
+  <div class="grid grid-2-equal">
+    {{ field('full_name', 'Full name', extra='maxlength="100" placeholder="First and last name"') }}
+    {{ field('birth_date', 'Date of birth', 'date', 'max="' ~ today ~ '"') }}
+
+    <div class="field">
+      <label>Gender</label>
+      <div class="segmented">
+        <label><input type="radio" name="gender" value="M" {{ 'checked' if form.gender == 'M' }}><span>Male</span></label>
+        <label><input type="radio" name="gender" value="F" {{ 'checked' if form.gender == 'F' }}><span>Female</span></label>
+      </div>
+      {% if errors.gender %}<div class="field-error">{{ errors.gender }}</div>{% endif %}
+    </div>
+    {{ field('phone', 'Phone', 'tel', 'maxlength="20" placeholder="+99890 123 45 67"') }}
+
+    {{ field('email', 'Email', 'email', 'maxlength="100" placeholder="name@mail.uz"') }}
+    {{ field('password', 'Temporary password', 'password', 'minlength="6"') }}
+  </div>
+
+  <div class="form-actions">
+    <a class="btn btn-outline" href="{{ url_for('reception.home') }}">Cancel</a>
+    <button class="btn" type="submit">Register patient</button>
+  </div>
+</form>
+{% endblock %}

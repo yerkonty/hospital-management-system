@@ -255,6 +255,26 @@ def doctor_has_patient(doctor_id, patient_id):
     return len(rows) == 1
 
 
+# ---------- reception ----------
+
+def recent_patients(limit=15):
+    return query("""
+        select patient_id, full_name, birth_date, gender, phone, email
+        from patient
+        order by patient_id desc
+        limit %s
+    """, (limit,))
+
+
+def register_patient(staff_id, full_name, birth_date, gender, phone, email, password_hash):
+    rows = query("""
+        insert into patient (registered_by, full_name, birth_date, gender, phone, email, password_hash)
+        values (%s, %s, %s, %s, %s, %s, %s)
+        returning patient_id, full_name, birth_date, gender, phone, email, password_hash
+    """, (staff_id, full_name, birth_date, gender, phone, email, password_hash))
+    return rows[0]
+
+
 if __name__ == "__main__":
     print("Q1", free_slots(1, "2026-12-05"))
     print("Q3", patient_history(5))

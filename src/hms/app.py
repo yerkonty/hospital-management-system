@@ -5,14 +5,14 @@ from dotenv import load_dotenv
 from flask import Flask, redirect, render_template, url_for
 
 from hms import indexes
-from hms.routes import api, auth, booking, doctor, patient
+from hms.routes import api, auth, booking, doctor, patient, reception
 
 load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
 
-for module in (auth, patient, booking, doctor, api):
+for module in (auth, patient, booking, doctor, reception, api):
     app.register_blueprint(module.bp)
 
 app.jinja_env.globals["view_functions"] = app.view_functions

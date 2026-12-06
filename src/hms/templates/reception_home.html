@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Patients{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Patients</h1>
+    <p class="subtitle">Search by first or last name. Results appear as you type.</p>
+  </div>
+  <a class="btn" href="{{ url_for('reception.new_patient') }}">+ New patient</a>
+</div>
+
+<form class="search-bar" method="get">
+  <input class="input" id="patient-search" name="q" value="{{ q }}" autocomplete="off"
+         placeholder="e.g. Kar or Joseph Cl" autofocus>
+  <noscript><button class="btn" type="submit">Search</button></noscript>
+</form>
+<p class="muted small" id="search-caption">
+  {% if q %}Results for “{{ q }}”{% else %}Recently registered patients{% endif %}
+  · prefix search in a trie, no database query per key press
+</p>
+
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Name</th><th>Date of birth</th><th>Phone</th><th>Email</th><th></th></tr></thead>
+    <tbody id="patient-rows">
+      {% for p in patients %}
+      <tr>
+        <td>{{ p.full_name }}</td>
+        <td>{{ p.birth_date.strftime('%d.%m.%Y') }}</td>
+        <td class="muted">{{ p.phone }}</td>
+        <td class="muted">{{ p.email or '—' }}</td>
+        <td class="right"><a class="btn btn-outline btn-small" href="{{ url_for('booking.book', patient_id=p.patient_id) }}">Book visit</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="empty">No patients found</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script src="{{ url_for('static', filename='search.js') }}"></script>
+{% endblock %}
