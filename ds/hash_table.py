@@ -54,5 +54,12 @@ class HashTable:
             for key, value in bucket:
                 self.put(key, value)
 
+    def items(self):
+        result=[]
+        for bucket in self.buckets:
+            for key, value in bucket:
+                result.append((key, value))
+        return result
+
     def __len__(self):
         return self.size
