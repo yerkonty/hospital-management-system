@@ -1,4 +1,4 @@
-from db import query
+from hms.db import query
 
 def free_slots(doctor_id, day):
     return query("""

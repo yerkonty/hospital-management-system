@@ -4,7 +4,7 @@ from datetime import date, time, timedelta
 from faker import Faker
 from werkzeug.security import generate_password_hash
 
-from db import get_conn
+from hms.db import get_conn
 
 fake=Faker()
 

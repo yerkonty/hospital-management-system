@@ -2,12 +2,12 @@ import os
 from flask import Flask, render_template, request, redirect, url_for, session, flash, abort
 from werkzeug.security import check_password_hash
 from dotenv import load_dotenv
-from queries import (patient_history, upcoming_visits,cancel_visit,departments,doctors_in_department,free_slots,book_visit)
+from hms.queries import (patient_history, upcoming_visits,cancel_visit,departments,doctors_in_department,free_slots,book_visit)
 from datetime import date,datetime,timedelta
 import psycopg
 
-from db import query
-from ds.hash_table import HashTable
+from hms.db import query
+from hms.ds.hash_table import HashTable
 
 load_dotenv()
 app = Flask(__name__)

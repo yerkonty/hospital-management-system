@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hms"
+version = "1.0.0"
+description = "Hospital Management System: Database Systems + Data Structures final project"
+requires-python = ">=3.11"
+dependencies = [
+    "flask>=3.0",
+    "psycopg[binary]>=3.1",
+    "python-dotenv>=1.0",
+    "faker>=25.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+hms = ["templates/*.html", "static/*"]

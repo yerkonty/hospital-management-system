@@ -1,10 +1,6 @@
-import sys
-import os
-
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from ds.hash_table import HashTable
-from ds.min_heap import MinHeap
-from ds.trie import Trie
+from hms.ds.hash_table import HashTable
+from hms.ds.min_heap import MinHeap
+from hms.ds.trie import Trie
 
 def test_hash_table():
     table = HashTable()

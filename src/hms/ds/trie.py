@@ -1,4 +1,4 @@
-from ds.hash_table import HashTable
+from hms.ds.hash_table import HashTable
 
 
 class TrieNode:
