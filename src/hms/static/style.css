@@ -504,6 +504,38 @@ tr:last-child td { border-bottom: none; }
 .slot input:checked + span { background: var(--blue); border-color: var(--blue); color: #fff; }
 .slot input:focus-visible + span { box-shadow: 0 0 0 3px var(--blue-soft); }
 
+.slot input:disabled + span,
+.slot input:disabled + span:hover {
+  cursor: not-allowed;
+  background: var(--bg);
+  border-color: var(--line-soft);
+  color: #b4bac4;
+}
+
+.slot-taken input + span,
+.slot-past input + span { text-decoration: line-through; }
+
+.slot.slot-mine input + span,
+.slot.slot-mine input + span:hover {
+  background: var(--blue-soft);
+  border-color: var(--blue);
+  color: var(--blue);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.slot-busy input + span { border-style: dashed; }
+
+.slot-legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+.slot-legend span { display: inline-flex; align-items: center; gap: 6px; }
+
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; border: 1px solid var(--line); }
+.dot-free { background: var(--card); }
+.dot-taken { background: var(--bg); border-color: var(--line-soft); }
+.dot-mine { background: var(--blue-soft); border-color: var(--blue); }
+
+.note.note-blue { background: var(--blue-soft); border-color: transparent; color: var(--blue-dark); }
+
 .stack > * + * { margin-top: 16px; }
 .right { text-align: right; }
 .grid-side { grid-template-columns: 300px 1fr; align-items: start; }

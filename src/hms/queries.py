@@ -149,6 +149,57 @@ def doctors_in_department(department_id):
     """, (department_id,))
 
 
+def day_slots(doctor_id, day):
+    # like Q1, but returns every slot of the working day with a taken flag,
+    # so the page can show busy slots greyed out instead of hiding them.
+    return query("""
+        select slot::time as slot_time,
+               a.patient_id as taken_by
+        from doctor d
+        cross join generate_series(%(day)s::date + d.work_start,
+                                   %(day)s::date + d.work_end - interval '30 minutes',
+                                   interval '30 minutes') as slot
+        left join appointment a
+               on a.doctor_id = d.doctor_id
+              and a.appt_date = %(day)s
+              and a.appt_time = slot::time
+              and a.status <> 'cancelled'
+        where d.doctor_id = %(doctor_id)s
+        order by slot_time
+    """, {"doctor_id": doctor_id, "day": day})
+
+
+def patient_day_visits(patient_id, day):
+    return query("""
+        select appt_time, doctor_id
+        from appointment
+        where patient_id = %s and appt_date = %s and status = 'booked'
+    """, (patient_id, day))
+
+
+def patient_conflict(patient_id, doctor_id, day, appt_time):
+    # a patient cannot be in two places at the same time, and one visit per
+    # doctor per day is enough; returns a message or None.
+    rows = query("""
+        select a.appt_time, a.doctor_id, d.full_name as doctor
+        from appointment a
+        join doctor d on d.doctor_id = a.doctor_id
+        where a.patient_id = %s
+          and a.appt_date = %s
+          and a.status = 'booked'
+          and (a.doctor_id = %s or a.appt_time = %s)
+        order by a.appt_time
+        limit 1
+    """, (patient_id, day, doctor_id, appt_time))
+    if not rows:
+        return None
+    visit = rows[0]
+    time_text = visit["appt_time"].strftime("%H:%M")
+    if visit["doctor_id"] == doctor_id:
+        return f"You already have a visit with {visit['doctor']} on this day at {time_text}"
+    return f"You already have a visit with {visit['doctor']} at {time_text} on this day"
+
+
 def book_visit(patient_id, doctor_id, day, appt_time, reason):
     rows = query("""
         insert into appointment (patient_id, doctor_id, appt_date, appt_time, reason)

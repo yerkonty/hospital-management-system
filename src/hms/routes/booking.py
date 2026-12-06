@@ -5,7 +5,9 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, s
 
 from hms import indexes
 from hms.access import require_role
-from hms.queries import book_visit, departments, doctors_in_department, free_slots
+from hms.ds.hash_table import HashTable
+from hms.queries import (book_visit, day_slots, departments, doctors_in_department, free_slots,
+                         patient_conflict, patient_day_visits)
 
 bp = Blueprint("booking", __name__)
 
@@ -16,6 +18,31 @@ def available_slots(doctor_id, day):
         now = datetime.now().time()
         slots = [s for s in slots if s > now]
     return slots
+
+
+def slot_grid(patient_id, doctor_id, day):
+    """Every slot of the doctor's day with a state, like a calendar:
+    free, taken (by someone else), mine, busy (patient has another visit then), past."""
+    now = datetime.now().time()
+    patient_times = HashTable()
+    for visit in patient_day_visits(patient_id, day):
+        patient_times.put(visit["appt_time"], visit)
+
+    grid = []
+    for row in day_slots(doctor_id, day):
+        slot = row["slot_time"]
+        if row["taken_by"] == patient_id:
+            state = "mine"
+        elif row["taken_by"] is not None:
+            state = "taken"
+        elif day == date.today() and slot <= now:
+            state = "past"
+        elif patient_times.contains(slot):
+            state = "busy"
+        else:
+            state = "free"
+        grid.append({"time": slot, "state": state})
+    return grid
 
 
 def booking_patient(values):
@@ -50,6 +77,11 @@ def book():
             flash("This time is not available. Please choose another slot")
             return redirect(back)
 
+        conflict = patient_conflict(patient_id, doctor_id, day, slot)
+        if conflict:
+            flash(conflict)
+            return redirect(back)
+
         # second guard: the unique index uq_doctor_slot (R1) catches two requests
         # that passed the first check at the same moment.
         try:
@@ -76,13 +108,16 @@ def book():
         if date.fromisoformat(day) < date.today():
             day = None
         else:
-            slots = available_slots(doctor_id, date.fromisoformat(day))
+            slots = slot_grid(patient_id, doctor_id, date.fromisoformat(day))
     else:
         day = None
 
+    mine = [s for s in slots if s["state"] == "mine"]
     return render_template("book.html",
                            departments=departments(), doctors=doctors,
                            department_id=department_id, doctor_id=doctor_id,
-                           day=day, slots=slots, patient=patient,
+                           day=day, slots=slots, mine=mine[0] if mine else None,
+                           free_count=len([s for s in slots if s["state"] == "free"]),
+                           patient=patient,
                            today=date.today().isoformat(),
                            max_day=(date.today() + timedelta(days=30)).isoformat())

@@ -64,24 +64,41 @@
       <input type="hidden" name="doctor_id" value="{{ doctor_id }}">
       <input type="hidden" name="day" value="{{ day }}">
 
-      <p class="section-title">Free slots</p>
-      {% if slots %}
+      <div class="page-head">
+        <p class="section-title">Time{% if not mine %} · {{ free_count }} free{% endif %}</p>
+        <div class="slot-legend">
+          <span><i class="dot dot-free"></i>Free</span>
+          <span><i class="dot dot-taken"></i>Taken</span>
+          <span><i class="dot dot-mine"></i>{{ 'Their visit' if patient else 'Your visit' }}</span>
+        </div>
+      </div>
+
+      {% if mine %}
+      <div class="note note-blue">
+        {{ 'This patient already has' if patient else 'You already have' }} a visit with this doctor on this day
+        at {{ mine.time.strftime('%H:%M') }}. One visit per doctor per day.
+      </div>
+      {% endif %}
+
       <div class="slots">
         {% for slot in slots %}
-        <label class="slot">
-          <input type="radio" name="slot" value="{{ slot.strftime('%H:%M') }}" required>
-          <span>{{ slot.strftime('%H:%M') }}</span>
+        {% set open = slot.state == 'free' and not mine %}
+        <label class="slot slot-{{ slot.state }}"
+               title="{{ {'taken': 'Already booked', 'mine': 'Your visit', 'past': 'This time has passed',
+                          'busy': 'You have another visit at this time', 'free': 'Free'}[slot.state] }}">
+          <input type="radio" name="slot" value="{{ slot.time.strftime('%H:%M') }}" required {{ '' if open else 'disabled' }}>
+          <span>{{ slot.time.strftime('%H:%M') }}</span>
         </label>
         {% endfor %}
       </div>
 
+      {% if free_count and not mine %}
       <div class="field">
         <label for="reason">Reason for visit <span class="muted">(optional)</span></label>
         <input class="input" id="reason" name="reason" maxlength="200" placeholder="e.g. Chest pain after exercise">
       </div>
-
       <button class="btn" type="submit">Confirm booking</button>
-      {% else %}
+      {% elif not mine %}
       <div class="empty">No free slots on this day. Try another date.</div>
       {% endif %}
     </form>

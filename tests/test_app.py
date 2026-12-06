@@ -127,6 +127,44 @@ def test_t5_full_visit():
         delete_visit(appointment_id)
 
 
+def test_slot_grid_and_one_visit_per_day():
+    from datetime import timedelta
+
+    patient = sign_in("patient1@mail.uz")
+    day = (date.today() + timedelta(days=25)).isoformat()
+    doctor = query("select doctor_id, department_id from doctor where doctor_id = 2")[0]
+    url = f"/book?department_id={doctor['department_id']}&doctor_id=2&day={day}"
+
+    page = patient.get(url).get_data(as_text=True)
+    free = re.findall(r'value="([0-9:]+)" required >', page)
+    assert len(free) >= 2, "free slots must be clickable"
+
+    form = {"department_id": doctor["department_id"], "doctor_id": 2, "day": day, "reason": "grid test"}
+    patient.post("/book", data={**form, "slot": free[0]})
+    created = query("select appointment_id from appointment where patient_id = 1 and doctor_id = 2 "
+                    "and appt_date = %s and status = 'booked'", (day,))
+    try:
+        assert len(created) == 1
+        page = patient.get(url).get_data(as_text=True)
+        assert "slot-mine" in page and "You already have a visit with this doctor" in page
+        assert 'required >' not in page, "all slots must be disabled once the patient has a visit that day"
+
+        response = patient.post("/book", data={**form, "slot": free[1]}, follow_redirects=True)
+        assert "You already have a visit with" in response.get_data(as_text=True)
+        count = query("select count(*) as n from appointment where patient_id = 1 and doctor_id = 2 "
+                      "and appt_date = %s and status = 'booked'", (day,))[0]["n"]
+        assert count == 1, "a second visit with the same doctor on the same day must be refused"
+
+        other = sign_in("patient2@mail.uz")
+        page = other.get(url).get_data(as_text=True)
+        taken = re.search(rf'slot-taken"[^>]*>\s*<input[^>]*value="{free[0]}"[^>]*disabled', page)
+        assert taken, "a slot booked by someone else must be shown greyed out and disabled"
+        print("Slot grid and one visit per doctor per day: all tests passed")
+    finally:
+        for row in created:
+            delete_visit(row["appointment_id"])
+
+
 def test_self_registration():
     from hms import indexes
 
@@ -173,5 +211,6 @@ def test_heap_matches_q5():
 if __name__ == "__main__":
     test_roles_and_r6()
     test_t5_full_visit()
+    test_slot_grid_and_one_visit_per_day()
     test_self_registration()
     test_heap_matches_q5()

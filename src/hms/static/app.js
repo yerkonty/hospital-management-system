@@ -1,15 +1,26 @@
+// A POST form is sent only once: a double click or Enter + click would
+// otherwise send it twice (for example, book the same visit twice).
+function lockForm(form) {
+  if (form.dataset.sending) return false;
+  form.dataset.sending = "1";
+  form.querySelectorAll("button[type=submit], button:not([type])").forEach((button) => {
+    button.disabled = true;
+  });
+  return true;
+}
+
 const confirmDialog = document.getElementById("confirm-dialog");
+const title = document.getElementById("confirm-title");
+const text = document.getElementById("confirm-text");
+const yesButton = document.getElementById("confirm-yes");
+const noButton = document.getElementById("confirm-no");
+let pendingForm = null;
 
-if (confirmDialog) {
-  const title = document.getElementById("confirm-title");
-  const text = document.getElementById("confirm-text");
-  const yesButton = document.getElementById("confirm-yes");
-  const noButton = document.getElementById("confirm-no");
-  let pendingForm = null;
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (form.method.toLowerCase() !== "post") return;
 
-  document.addEventListener("submit", (event) => {
-    const form = event.target;
-    if (!form.dataset.confirm) return;
+  if (form.dataset.confirm) {
     event.preventDefault();
     pendingForm = form;
     title.textContent = form.dataset.confirmTitle || "Are you sure?";
@@ -18,16 +29,27 @@ if (confirmDialog) {
     noButton.textContent = form.dataset.confirmCancel || "No";
     confirmDialog.showModal();
     noButton.focus();
-  });
+    return;
+  }
 
-  yesButton.addEventListener("click", () => {
-    confirmDialog.close();
-    if (pendingForm) pendingForm.submit();
-  });
+  if (!lockForm(form)) event.preventDefault();
+});
 
-  noButton.addEventListener("click", () => confirmDialog.close());
+yesButton.addEventListener("click", () => {
+  confirmDialog.close();
+  if (pendingForm && lockForm(pendingForm)) pendingForm.submit();
+});
 
-  confirmDialog.addEventListener("click", (event) => {
-    if (event.target === confirmDialog) confirmDialog.close();
+noButton.addEventListener("click", () => confirmDialog.close());
+
+confirmDialog.addEventListener("click", (event) => {
+  if (event.target === confirmDialog) confirmDialog.close();
+});
+
+// the back/forward cache can restore a page with its buttons still disabled
+window.addEventListener("pageshow", () => {
+  document.querySelectorAll("form[data-sending]").forEach((form) => {
+    delete form.dataset.sending;
+    form.querySelectorAll("button").forEach((button) => { button.disabled = false; });
   });
-}
+});
