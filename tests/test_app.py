@@ -1,0 +1,132 @@
+"""End-to-end tests through the real Flask app and the real database.
+
+T5 from the proposal: a patient books a visit, the doctor completes it with
+a diagnosis and a prescription, and the patient sees it in their history.
+Every row the test creates is deleted at the end.
+
+Run: python tests/test_app.py   (needs a seeded database)
+"""
+import re
+from datetime import date, datetime
+
+from hms.app import app
+from hms.db import query
+from hms.queries import free_slots
+
+app.testing = True
+
+
+def sign_in(email):
+    client = app.test_client()
+    response = client.post("/login", data={"email": email, "password": "password123"})
+    assert response.status_code == 302, f"cannot sign in as {email}"
+    return client
+
+
+def find_slot_today():
+    now = datetime.now().time()
+    for doctor in query("select doctor_id, department_id, email from doctor order by doctor_id"):
+        for row in free_slots(doctor["doctor_id"], date.today()):
+            if row["free_time"] > now:
+                return doctor, row["free_time"].strftime("%H:%M")
+    return None, None
+
+
+def delete_visit(appointment_id):
+    query("delete from prescription where diagnosis_id in "
+          "(select diagnosis_id from diagnosis where appointment_id = %s)", (appointment_id,))
+    query("delete from diagnosis where appointment_id = %s", (appointment_id,))
+    query("delete from appointment where appointment_id = %s", (appointment_id,))
+
+
+def test_roles_and_r6():
+    anonymous = app.test_client()
+    assert anonymous.get("/patient/").status_code == 302, "signed-out user must go to login"
+
+    patient = sign_in("patient1@mail.uz")
+    assert patient.get("/doctor/").status_code == 403
+    assert patient.get("/admin/").status_code == 403
+    assert patient.get("/api/medicines?q=a").status_code == 403
+
+    other = query("select appointment_id from appointment "
+                  "where patient_id <> 1 and status = 'booked' limit 1")[0]["appointment_id"]
+    patient.post(f"/patient/appointments/{other}/cancel")
+    status = query("select status from appointment where appointment_id = %s", (other,))[0]["status"]
+    assert status == "booked", "a patient must not cancel another patient's visit"
+
+    doctor = sign_in("doctor1@hospital.uz")
+    foreign = query("select appointment_id from appointment where doctor_id <> 1 limit 1")[0]["appointment_id"]
+    assert doctor.get(f"/doctor/visits/{foreign}").status_code == 404, "another doctor's visit must be hidden"
+    print("Roles and R6: all tests passed")
+
+
+def test_t5_full_visit():
+    doctor_row, slot = find_slot_today()
+    if doctor_row is None:
+        print("T5: skipped, no free slot left today (run it during working hours)")
+        return
+
+    patient_id = 1
+    patient = sign_in("patient1@mail.uz")
+    today = date.today().isoformat()
+    form = {"department_id": doctor_row["department_id"], "doctor_id": doctor_row["doctor_id"],
+            "day": today, "slot": slot, "reason": "T5 end-to-end test"}
+
+    response = patient.post("/book", data=form)
+    assert response.headers["Location"].endswith("/patient/"), "booking failed"
+    appointment_id = query("""
+        select appointment_id from appointment
+        where patient_id = %s and doctor_id = %s and appt_date = %s and appt_time = %s
+          and status = 'booked'
+    """, (patient_id, doctor_row["doctor_id"], today, slot))[0]["appointment_id"]
+
+    try:
+        # R1: the same slot cannot be booked twice
+        again = patient.post("/book", data=form)
+        assert "/book" in again.headers["Location"], "double booking must be refused"
+
+        doctor = sign_in(doctor_row["email"])
+        schedule = doctor.get("/doctor/").get_data(as_text=True)
+        assert f"/doctor/visits/{appointment_id}" in schedule, "the visit must be in the doctor's queue"
+
+        medicines = doctor.get("/api/medicines?q=para").get_json()
+        assert medicines and medicines[0]["name"] == "Paracetamol", "trie autocomplete must find Paracetamol"
+
+        response = doctor.post(f"/doctor/visits/{appointment_id}", data={
+            "diagnosis_text": "Influenza",
+            "notes": "T5 notes",
+            "medicine_id": [medicines[0]["id"]],
+            "dosage": ["1 tablet 3x a day"],
+            "days": ["5"],
+        })
+        assert response.status_code == 302, "completing the visit failed"
+
+        saved = query("""
+            select a.status, dg.diagnosis_text, m.name, pr.dosage, pr.duration_days
+            from appointment a
+            join diagnosis dg    on dg.appointment_id = a.appointment_id
+            join prescription pr on pr.diagnosis_id = dg.diagnosis_id
+            join medicine m      on m.medicine_id = pr.medicine_id
+            where a.appointment_id = %s
+        """, (appointment_id,))
+        assert len(saved) == 1
+        assert saved[0]["status"] == "completed"
+        assert saved[0]["diagnosis_text"] == "Influenza"
+        assert saved[0]["name"] == "Paracetamol" and saved[0]["duration_days"] == 5
+
+        # R3: a second diagnosis for the same visit is refused
+        doctor.post(f"/doctor/visits/{appointment_id}", data={"diagnosis_text": "Again"})
+        count = query("select count(*) as n from diagnosis where appointment_id = %s", (appointment_id,))[0]["n"]
+        assert count == 1, "a visit can have only one diagnosis"
+
+        history = patient.get("/patient/history").get_data(as_text=True)
+        assert "Influenza" in history and "T5 notes" in history and "1 tablet 3x a day" in history, \
+            "the patient must see the diagnosis and prescription in their history"
+        print("T5 (book -> complete -> diagnosis -> prescription -> history): all tests passed")
+    finally:
+        delete_visit(appointment_id)
+
+
+if __name__ == "__main__":
+    test_roles_and_r6()
+    test_t5_full_visit()
