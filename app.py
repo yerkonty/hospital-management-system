@@ -2,7 +2,9 @@ import os
 from flask import Flask, render_template, request, redirect, url_for, session, flash, abort
 from werkzeug.security import check_password_hash
 from dotenv import load_dotenv
-from queries import patient_history, upcoming_visits,cancel_visit
+from queries import (patient_history, upcoming_visits,cancel_visit,departments,doctors_in_department,free_slots,book_visit)
+from datetime import date,datetime,timedelta
+import psycopg
 
 from db import query
 from ds.hash_table import HashTable
@@ -52,6 +54,64 @@ def group_visits(rows):
 
 
 load_users()
+
+def available_slots(doctor_id, day):
+    slots = [row["free_time"] for row in free_slots(doctor_id, day)]
+    if day == date.today():
+        now = datetime.now().time()
+        slots = [s for s in slots if s > now]
+    return slots
+
+
+@app.route("/book", methods=["GET", "POST"])
+def book():
+    patient_id = current_patient_id()
+
+    if request.method == "POST":
+        department_id = request.form["department_id"]
+        doctor_id = int(request.form["doctor_id"])
+        day = date.fromisoformat(request.form["day"])
+        slot = request.form.get("slot")
+        reason = request.form.get("reason", "").strip()
+        back = url_for("book", department_id=department_id, doctor_id=doctor_id, day=day.isoformat())
+
+        free = [s.strftime("%H:%M") for s in available_slots(doctor_id, day)]
+        if day < date.today() or slot not in free:
+            flash("This time is not available. Please choose another slot")
+            return redirect(back)
+
+        try:
+            book_visit(patient_id, doctor_id, day, slot, reason)
+        except psycopg.errors.UniqueViolation:
+            flash("Someone has just booked this slot. Please choose another one")
+            return redirect(back)
+
+        flash("Visit booked", "success")
+        return redirect(url_for("index"))
+
+    department_id = request.args.get("department_id", type=int)
+    doctor_id = request.args.get("doctor_id", type=int)
+    day = request.args.get("day")
+
+    doctors = doctors_in_department(department_id) if department_id else []
+    if doctor_id not in [d["doctor_id"] for d in doctors]:
+        doctor_id = None
+
+    slots = []
+    if doctor_id and day:
+        if date.fromisoformat(day) < date.today():
+            day = None
+        else:
+            slots = available_slots(doctor_id, date.fromisoformat(day))
+    else:
+        day = None
+
+    return render_template("book.html",
+                           departments=departments(), doctors=doctors,
+                           department_id=department_id, doctor_id=doctor_id,
+                           day=day, slots=slots,
+                           today=date.today().isoformat(),
+                           max_day=(date.today() + timedelta(days=30)).isoformat())
 
 
 @app.route("/")

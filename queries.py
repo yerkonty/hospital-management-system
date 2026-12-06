@@ -108,6 +108,27 @@ def cancel_visit(appointment_id, patient_id):
     """, (appointment_id, patient_id))
     return len(rows) == 1
 
+def departments():
+    return query("select department_id, name from department order by name")
+
+
+def doctors_in_department(department_id):
+    return query("""
+        select doctor_id, full_name, specialization, work_start, work_end
+        from doctor
+        where department_id = %s
+        order by full_name
+    """, (department_id,))
+
+
+def book_visit(patient_id, doctor_id, day, appt_time, reason):
+    rows = query("""
+        insert into appointment (patient_id, doctor_id, appt_date, appt_time, reason)
+        values (%s, %s, %s, %s, %s)
+        returning appointment_id
+    """, (patient_id, doctor_id, day, appt_time, reason or None))
+    return rows[0]["appointment_id"]
+
 
 if __name__ == "__main__":
     print("Q1", free_slots(1, "2026-12-05"))

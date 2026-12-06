@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Book a visit{% endblock %}
+
+{% block content %}
+{% set dep = departments | selectattr('department_id', 'equalto', department_id) | first %}
+{% set doc = doctors | selectattr('doctor_id', 'equalto', doctor_id) | first %}
+{% set current = 4 if day else 3 if doc else 2 if dep else 1 %}
+
+<h1>Book a visit</h1>
+<p class="subtitle">Choose a department, a doctor and a free time slot.</p>
+
+<div class="stepper">
+  {% for label in ['Department', 'Doctor', 'Date', 'Time'] %}
+  <div class="step {{ 'done' if loop.index < current }} {{ 'active' if loop.index == current }}">
+    <span class="step-num">{{ loop.index }}</span>{{ label }}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <form method="get" action="{{ url_for('book') }}">
+      <div class="field">
+        <label for="department_id">Department</label>
+        <select class="input" id="department_id" name="department_id" onchange="this.form.submit()">
+          <option value="">Choose a department</option>
+          {% for d in departments %}
+          <option value="{{ d.department_id }}" {{ 'selected' if d.department_id == department_id }}>{{ d.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      {% if dep %}
+      <div class="field">
+        <label for="doctor_id">Doctor</label>
+        <select class="input" id="doctor_id" name="doctor_id" onchange="this.form.submit()">
+          <option value="">Choose a doctor</option>
+          {% for d in doctors %}
+          <option value="{{ d.doctor_id }}" {{ 'selected' if d.doctor_id == doctor_id }}>
+            {{ d.full_name }} · {{ d.work_start.strftime('%H:%M') }}–{{ d.work_end.strftime('%H:%M') }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+      {% endif %}
+
+      {% if doc %}
+      <div class="field">
+        <label for="day">Date</label>
+        <input class="input" type="date" id="day" name="day" value="{{ day or '' }}"
+               min="{{ today }}" max="{{ max_day }}" onchange="this.form.submit()">
+      </div>
+      {% endif %}
+    </form>
+
+    {% if day %}
+    <form method="post" action="{{ url_for('book') }}">
+      <input type="hidden" name="department_id" value="{{ department_id }}">
+      <input type="hidden" name="doctor_id" value="{{ doctor_id }}">
+      <input type="hidden" name="day" value="{{ day }}">
+
+      <p class="section-title">Free slots</p>
+      {% if slots %}
+      <div class="slots">
+        {% for slot in slots %}
+        <label class="slot">
+          <input type="radio" name="slot" value="{{ slot.strftime('%H:%M') }}" required>
+          <span>{{ slot.strftime('%H:%M') }}</span>
+        </label>
+        {% endfor %}
+      </div>
+
+      <div class="field">
+        <label for="reason">Reason for visit <span class="muted">(optional)</span></label>
+        <input class="input" id="reason" name="reason" maxlength="200" placeholder="e.g. Chest pain after exercise">
+      </div>
+
+      <button class="btn" type="submit">Confirm booking</button>
+      {% else %}
+      <div class="empty">No free slots on this day. Try another date.</div>
+      {% endif %}
+    </form>
+    {% endif %}
+  </div>
+
+  <div>
+    <div class="card">
+      <p class="section-title">Your booking</p>
+      <dl class="summary">
+        <dt>Department</dt><dd>{{ dep.name if dep else '—' }}</dd>
+        <dt>Doctor</dt><dd>{{ doc.full_name if doc else '—' }}{% if doc %} <span class="muted small">{{ doc.specialization }}</span>{% endif %}</dd>
+        <dt>Date</dt><dd>{{ day or '—' }}</dd>
+      </dl>
+      <p class="muted small">A slot can be booked only once. Cancelled slots become free again.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}
