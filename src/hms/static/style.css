@@ -329,6 +329,30 @@ tr:last-child td { border-bottom: none; }
 }
 
 .login-card { max-width: 400px; width: 100%; justify-self: center; padding: 28px; }
+.register-card { max-width: 480px; }
+
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 20px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.auth-tabs a {
+  text-align: center;
+  padding: 8px 0;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.auth-tabs a:hover { color: var(--text); }
+.auth-tabs a.active { background: var(--card); color: var(--blue); box-shadow: 0 1px 2px rgba(17, 24, 39, 0.08); }
 
 .section-title {
   font-size: 13px;

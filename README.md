@@ -1,7 +1,8 @@
 # Hospital Management System
 
 Final project for **Database Systems** and **Data Structures** (CAU Tashkent).
-A web app for a small clinic. Patients book visits, doctors keep a daily queue and write
+A web app for a small clinic. Patients create an account or are registered by reception,
+then book visits; doctors keep a daily queue and write
 diagnoses and prescriptions, reception registers patients, and the admin watches statistics
 and the medicine stock.
 

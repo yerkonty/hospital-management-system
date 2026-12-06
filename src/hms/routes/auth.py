@@ -1,7 +1,12 @@
+from datetime import date
+
+import psycopg
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from hms import indexes
+from hms.forms import PATIENT_FIELDS, read_patient_form, validate_patient
+from hms.queries import register_patient
 
 bp = Blueprint("auth", __name__)
 
@@ -11,6 +16,13 @@ HOME = {
     "receptionist": "reception.home",
     "admin": "admin.home",
 }
+
+
+def start_session(user_id, role, name):
+    session.clear()
+    session["user_id"] = user_id
+    session["role"] = role
+    session["name"] = name
 
 
 @bp.route("/")
@@ -29,12 +41,36 @@ def login():
         if user is None or not check_password_hash(user["password_hash"], password):
             flash("Invalid email or password")
             return render_template("login.html")
-        session.clear()
-        session["user_id"] = user["id"]
-        session["role"] = user["role"]
-        session["name"] = user["full_name"]
+        start_session(user["id"], user["role"], user["full_name"])
         return redirect(url_for("auth.index"))
     return render_template("login.html")
+
+
+@bp.route("/register", methods=["GET", "POST"])
+def register():
+    # only patients create their own accounts; doctors and staff are added by the hospital.
+    form = {key: "" for key in PATIENT_FIELDS}
+    errors = {}
+
+    if request.method == "POST":
+        form = read_patient_form(request.form)
+        errors = validate_patient(form)
+        if form["password"] != request.form.get("password_confirm", ""):
+            errors["password_confirm"] = "Passwords do not match"
+        if not errors:
+            try:
+                row = register_patient(None, form["full_name"], form["birth_date"], form["gender"],
+                                       form["phone"], form["email"],
+                                       generate_password_hash(form["password"]))
+            except psycopg.errors.UniqueViolation:
+                errors["email"] = "This email is already registered"
+            else:
+                indexes.add_patient(row)
+                start_session(row["patient_id"], "patient", row["full_name"])
+                flash("Your account is ready. You can book your first visit now.", "success")
+                return redirect(url_for("patient.home"))
+
+    return render_template("register.html", form=form, errors=errors, today=date.today().isoformat())
 
 
 @bp.route("/logout")

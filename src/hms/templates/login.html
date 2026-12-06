@@ -7,19 +7,10 @@
 
 {% block content %}
 <div class="login">
-  <div>
-    <div class="brand"><span class="logo">+</span>HMS</div>
-    <h1>Care, scheduled.</h1>
-    <p class="muted">Book visits, manage diagnoses and prescriptions in one place.</p>
-    <ul class="checks">
-      <li>No double booking</li>
-      <li>Role-based access</li>
-      <li>Instant medicine search</li>
-    </ul>
-  </div>
+  {% include "_auth_hero.html" %}
 
   <form class="card login-card" method="post" action="{{ url_for('auth.login') }}">
-    <h2>Sign in</h2>
+    {% include "_auth_tabs.html" %}
     <div class="field">
       <label for="email">Email</label>
       <input class="input" id="email" name="email" type="email" placeholder="admin@hospital.uz" required autofocus>
@@ -29,7 +20,8 @@
       <input class="input" id="password" name="password" type="password" required>
     </div>
     <button class="btn btn-block" type="submit">Sign in</button>
-    <p class="muted small">Patients, doctors, receptionists and admins use the same form.</p>
+    <p class="muted small">Patients, doctors, receptionists and admins use the same form.
+      New patient? <a href="{{ url_for('auth.register') }}">Create an account</a></p>
   </form>
 </div>
 {% endblock %}

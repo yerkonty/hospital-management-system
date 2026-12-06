@@ -1,0 +1,4 @@
+<div class="auth-tabs">
+  <a href="{{ url_for('auth.login') }}" class="{{ 'active' if request.endpoint == 'auth.login' }}">Sign in</a>
+  <a href="{{ url_for('auth.register') }}" class="{{ 'active' if request.endpoint == 'auth.register' }}">Create account</a>
+</div>

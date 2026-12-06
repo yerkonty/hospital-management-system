@@ -127,6 +127,39 @@ def test_t5_full_visit():
         delete_visit(appointment_id)
 
 
+def test_self_registration():
+    from hms import indexes
+
+    email = "self.register.test@mail.uz"
+    query("delete from patient where email = %s", (email,))
+    client = app.test_client()
+    form = {"full_name": "Test Selfregister", "birth_date": "2000-01-15", "gender": "M",
+            "phone": "+998901234567", "email": email, "password": "secret1",
+            "password_confirm": "secret2"}
+
+    page = client.post("/register", data=form).get_data(as_text=True)
+    assert "Passwords do not match" in page, "mismatched passwords must be refused"
+
+    form["password_confirm"] = "secret1"
+    response = client.post("/register", data=form)
+    try:
+        assert response.headers["Location"].endswith("/patient/"), "new patient must land on their home page"
+        assert client.get("/patient/").status_code == 200, "new patient must be signed in"
+        row = query("select registered_by from patient where email = %s", (email,))
+        assert row and row[0]["registered_by"] is None, "self-registered patient has no registered_by"
+        assert indexes.users.contains(email), "login hash table must know the new email"
+
+        again = app.test_client().post("/register", data=form).get_data(as_text=True)
+        assert "already registered" in again, "the same email cannot register twice"
+
+        fresh = app.test_client()
+        signed_in = fresh.post("/login", data={"email": email, "password": "secret1"})
+        assert signed_in.status_code == 302, "the new account must be able to sign in"
+        print("Self-registration: all tests passed")
+    finally:
+        query("delete from patient where email = %s", (email,))
+
+
 def test_heap_matches_q5():
     from hms.routes.admin import running_out
 
@@ -140,4 +173,5 @@ def test_heap_matches_q5():
 if __name__ == "__main__":
     test_roles_and_r6()
     test_t5_full_visit()
+    test_self_registration()
     test_heap_matches_q5()

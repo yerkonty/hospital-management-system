@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Create account{% endblock %}
+
+{% macro field(name, label, type='text', extra='') %}
+<div class="field">
+  <label for="{{ name }}">{{ label }}</label>
+  <input class="input {{ 'input-error' if errors[name] }}" id="{{ name }}" name="{{ name }}" type="{{ type }}"
+         value="{{ form[name] if type != 'password' }}" required {{ extra | safe }}>
+  {% if errors[name] %}<div class="field-error">{{ errors[name] }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="login">
+  {% include "_auth_hero.html" %}
+
+  <form class="card login-card register-card" method="post" action="{{ url_for('auth.register') }}" novalidate>
+    {% include "_auth_tabs.html" %}
+    <p class="muted small">For patients. Doctors and staff get their accounts from the hospital.</p>
+
+    {{ field('full_name', 'Full name', extra='maxlength="100" placeholder="First and last name" autofocus') }}
+    <div class="grid grid-2-equal">
+      {{ field('birth_date', 'Date of birth', 'date', 'max="' ~ today ~ '"') }}
+      <div class="field">
+        <label>Gender</label>
+        <div class="segmented">
+          <label><input type="radio" name="gender" value="M" {{ 'checked' if form.gender == 'M' }}><span>Male</span></label>
+          <label><input type="radio" name="gender" value="F" {{ 'checked' if form.gender == 'F' }}><span>Female</span></label>
+        </div>
+        {% if errors.gender %}<div class="field-error">{{ errors.gender }}</div>{% endif %}
+      </div>
+    </div>
+    <div class="grid grid-2-equal">
+      {{ field('phone', 'Phone', 'tel', 'maxlength="20" placeholder="+99890 123 45 67"') }}
+      {{ field('email', 'Email', 'email', 'maxlength="100" placeholder="name@mail.uz"') }}
+    </div>
+    <div class="grid grid-2-equal">
+      {{ field('password', 'Password', 'password', 'minlength="6"') }}
+      {{ field('password_confirm', 'Repeat password', 'password') }}
+    </div>
+
+    <button class="btn btn-block" type="submit">Create account</button>
+    <p class="muted small">Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a></p>
+  </form>
+</div>
+{% endblock %}
