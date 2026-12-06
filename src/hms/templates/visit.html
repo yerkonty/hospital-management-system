@@ -18,7 +18,7 @@
     <a href="{{ url_for('doctor.patient_card', patient_id=visit.patient_id) }}">Full history</a>
   </div>
 
-  <div>
+  <div class="stack">
     {% if visit.status == 'completed' %}
     <div class="card">
       <div class="page-head">
@@ -45,7 +45,7 @@
     <div class="card empty">This visit is on {{ visit.appt_date.strftime('%b %d') }}. You can fill in the diagnosis on that day.</div>
 
     {% else %}
-    <form method="post"
+    <form class="stack" method="post"
           data-confirm-title="Complete this visit?"
           data-confirm="The diagnosis and prescriptions will be saved and the visit will be marked as completed. This cannot be changed later."
           data-confirm-ok="Complete visit"

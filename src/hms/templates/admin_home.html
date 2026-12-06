@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+<h1>Dashboard</h1>
+<p class="subtitle">{{ month.strftime('%B %Y') }}</p>
+
+<div class="grid grid-4">
+  <div class="card"><div class="stat-label">Visits this month</div><div class="stat-value">{{ stats.total }}</div></div>
+  <div class="card"><div class="stat-label">Completed</div><div class="stat-value">{{ stats.completed }}</div></div>
+  <div class="card"><div class="stat-label">Booked</div><div class="stat-value">{{ stats.booked }}</div></div>
+  <div class="card"><div class="stat-label">Low-stock medicines</div>
+    <div class="stat-value {{ 'text-red' if low_count }}">{{ low_count }}</div></div>
+</div>
+
+<div class="grid grid-2 section">
+  <div class="card">
+    <p class="section-title">Visits per department</p>
+    {% for row in by_department %}
+    <div class="bar-row">
+      <span class="bar-label">{{ row.department }}</span>
+      <span class="bar-track"><span class="bar" style="width: {{ (row.visits / max_visits * 100) | round(1) }}%"></span></span>
+      <span class="bar-value">{{ row.visits }}</span>
+    </div>
+    {% else %}
+    <div class="empty">No visits this month</div>
+    {% endfor %}
+    <p class="muted small">Query Q4: group by department and month, cancelled visits excluded.</p>
+  </div>
+
+  <div class="card">
+    <div class="page-head">
+      <p class="section-title">Running out soon</p>
+      <a class="small" href="{{ url_for('admin.medicines', low=1) }}">All low stock</a>
+    </div>
+    {% for m in lowest %}
+    <div class="stock-row">
+      <div class="stock-head">
+        <span>{{ m.name }} <span class="muted small">{{ m.form }}</span></span>
+        <strong class="{{ 'text-red' if m.stock_qty == 0 else 'text-orange' if m.stock_qty < low_limit }}">{{ m.stock_qty }}</strong>
+      </div>
+      <span class="bar-track thin"><span class="bar {{ 'bar-red' if m.stock_qty < 5 else 'bar-orange' }}"
+        style="width: {{ [m.stock_qty / low_limit * 100, 100] | min | round(1) }}%"></span></span>
+    </div>
+    {% endfor %}
+    <p class="muted small">Top {{ lowest | length }} popped from a min-heap keyed by stock.</p>
+  </div>
+</div>
+
+<div class="card section">
+  <p class="section-title">Doctor workload · completed visits in the last 30 days</p>
+  <table>
+    <thead><tr><th>Rank</th><th>Doctor</th><th>Specialization</th><th class="right">Completed</th></tr></thead>
+    <tbody>
+      {% for d in workload %}
+      <tr>
+        <td><span class="rank">{{ d.place }}</span></td>
+        <td>{{ d.full_name }}</td>
+        <td class="muted">{{ d.specialization }}</td>
+        <td class="right">{{ d.completed_visits }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  <p class="muted small">Query Q6: left join keeps doctors with zero visits, rank() gives equal places to ties.</p>
+</div>
+{% endblock %}

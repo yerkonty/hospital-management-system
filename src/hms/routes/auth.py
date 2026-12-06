@@ -1,4 +1,4 @@
-from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
+from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash
 
 from hms import indexes
@@ -17,10 +17,7 @@ HOME = {
 def index():
     if "user_id" not in session:
         return redirect(url_for("auth.login"))
-    endpoint = HOME[session["role"]]
-    if endpoint not in current_app.view_functions:
-        return render_template("home.html")
-    return redirect(url_for(endpoint))
+    return redirect(url_for(HOME[session["role"]]))
 
 
 @bp.route("/login", methods=["GET", "POST"])

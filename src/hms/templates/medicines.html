@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Medicines{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Medicines</h1>
+    <p class="subtitle">{{ total }} items · low stock means fewer than {{ low_limit }}</p>
+  </div>
+  <button class="btn" type="button" onclick="document.getElementById('add-dialog').showModal()">+ Add medicine</button>
+</div>
+
+<form class="search-bar" method="get">
+  <input class="input" name="q" value="{{ q }}" placeholder="Name starts with… (trie search)">
+  <label class="toggle"><input type="checkbox" name="low" value="1" {{ 'checked' if only_low }}
+         onchange="this.form.submit()"><span>Low stock only</span></label>
+  <button class="btn btn-outline" type="submit">Search</button>
+  {% if q or only_low %}<a class="btn btn-outline" href="{{ url_for('admin.medicines') }}">Clear</a>{% endif %}
+</form>
+
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Name</th><th>Form</th><th>Unit price</th><th>In stock</th><th class="right">Update stock</th></tr></thead>
+    <tbody>
+      {% for m in medicines %}
+      <tr>
+        <td>{{ m.name }}</td>
+        <td class="muted">{{ m.form }}</td>
+        <td class="muted">{{ '{:,.0f}'.format(m.unit_price) }} UZS</td>
+        <td>
+          {{ m.stock_qty }}
+          {% if m.stock_qty == 0 %}<span class="pill pill-red">Out of stock</span>
+          {% elif m.stock_qty < low_limit %}<span class="pill pill-orange">Low</span>{% endif %}
+        </td>
+        <td class="right">
+          <form class="stock-form" method="post" action="{{ url_for('admin.set_stock', medicine_id=m.medicine_id) }}">
+            <input type="hidden" name="back" value="{{ request.full_path }}">
+            <input class="input input-small" type="number" name="stock_qty" value="{{ m.stock_qty }}" required>
+            <button class="btn btn-outline btn-small" type="submit">Update</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="empty">No medicines found</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted small">Negative numbers are not blocked in the browser on purpose: the database check
+  <code>stock_qty &gt;= 0</code> rejects them and the page shows the error.</p>
+
+<dialog id="add-dialog" class="modal">
+  <form method="post" action="{{ url_for('admin.new_medicine') }}">
+    <h2>Add medicine</h2>
+    <div class="field"><label for="name">Name</label><input class="input" id="name" name="name" required maxlength="100"></div>
+    <div class="field">
+      <label for="form">Form</label>
+      <select class="input" id="form" name="form">
+        {% for f in forms %}<option value="{{ f }}">{{ f }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="grid grid-2-equal">
+      <div class="field"><label for="stock_qty">Stock</label><input class="input" id="stock_qty" name="stock_qty" type="number" value="0" required></div>
+      <div class="field"><label for="unit_price">Unit price, UZS</label><input class="input" id="unit_price" name="unit_price" type="number" value="0" required></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn" type="submit">Add</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

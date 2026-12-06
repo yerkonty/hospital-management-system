@@ -275,6 +275,41 @@ def register_patient(staff_id, full_name, birth_date, gender, phone, email, pass
     return rows[0]
 
 
+# ---------- admin ----------
+
+def month_stats():
+    rows = query("""
+        select count(*) as total,
+               count(*) filter (where status = 'completed') as completed,
+               count(*) filter (where status = 'booked')    as booked,
+               count(*) filter (where status = 'cancelled') as cancelled
+        from appointment
+        where date_trunc('month', appt_date) = date_trunc('month', current_date)
+    """)
+    return rows[0]
+
+
+def update_stock(medicine_id, stock_qty):
+    # no python check for negative numbers on purpose: the check constraint
+    # stock_qty >= 0 in the database rejects them (R4).
+    rows = query("""
+        update medicine
+        set stock_qty = %s
+        where medicine_id = %s
+        returning stock_qty
+    """, (stock_qty, medicine_id))
+    return rows[0]["stock_qty"] if rows else None
+
+
+def add_medicine(name, form, stock_qty, unit_price):
+    rows = query("""
+        insert into medicine (name, form, stock_qty, unit_price)
+        values (%s, %s, %s, %s)
+        returning medicine_id, name, form, stock_qty, unit_price
+    """, (name, form, stock_qty, unit_price))
+    return rows[0]
+
+
 if __name__ == "__main__":
     print("Q1", free_slots(1, "2026-12-05"))
     print("Q3", patient_history(5))
