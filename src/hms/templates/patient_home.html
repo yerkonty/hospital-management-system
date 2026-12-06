@@ -10,7 +10,7 @@
       {% else %}You have no upcoming visits{% endif %}
     </p>
   </div>
-  <a class="btn" href="/book">Book a visit</a>
+  <a class="btn" href="{{ url_for('booking.book') }}">Book a visit</a>
 </div>
 
 <div class="grid grid-2">
@@ -28,7 +28,7 @@
       </div>
       <div class="visit-actions">
         <span class="pill pill-blue">Booked</span>
-        <form method="post" action="{{ url_for('cancel', appointment_id=visit.appointment_id) }}"
+        <form method="post" action="{{ url_for('patient.cancel', appointment_id=visit.appointment_id) }}"
               data-confirm-title="Cancel this visit?"
               data-confirm="Your visit with {{ visit.doctor }} on {{ visit.appt_date.strftime('%b %d') }} at {{ visit.appt_time.strftime('%H:%M') }} will be cancelled. The time slot will become available to other patients."
               data-confirm-ok="Yes, cancel visit"
@@ -38,7 +38,7 @@
       </div>
     </div>
     {% else %}
-    <div class="card empty">No upcoming visits. <a href="/book">Book one</a></div>
+    <div class="card empty">No upcoming visits. <a href="{{ url_for('booking.book') }}">Book one</a></div>
     {% endfor %}
   </div>
 
@@ -55,7 +55,7 @@
         {% endfor %}
       </ul>
       {% endif %}
-      <p class="small"><a href="/history">Full history</a></p>
+      <p class="small"><a href="{{ url_for('patient.history') }}">Full history</a></p>
       {% else %}
       <div class="empty">No completed visits yet</div>
       {% endif %}

@@ -15,22 +15,24 @@
 
     {% if session.get('role') %}
     {% set menus = {
-      'patient': [('/', 'Dashboard'), ('/book', 'Book a visit'), ('/history', 'My history')],
-      'doctor': [('/', 'Today'), ('/patients', 'Patients')],
-      'receptionist': [('/', 'Patients'), ('/patients/new', 'New patient'), ('/book', 'Book a visit')],
-      'admin': [('/', 'Dashboard'), ('/medicines', 'Medicines')]
+      'patient': [('patient.home', 'Dashboard'), ('booking.book', 'Book a visit'), ('patient.history', 'My history')],
+      'doctor': [('doctor.home', 'Today'), ('doctor.patients', 'Patients')],
+      'receptionist': [('reception.home', 'Patients'), ('reception.new_patient', 'New patient')],
+      'admin': [('admin.home', 'Dashboard'), ('admin.medicines', 'Medicines')]
     } %}
     <nav class="navbar">
-      <a class="brand" href="/"><span class="logo">+</span>HMS</a>
+      <a class="brand" href="{{ url_for('auth.index') }}"><span class="logo">+</span>HMS</a>
       <div class="nav-links">
-        {% for href, label in menus[session['role']] %}
-        <a href="{{ href }}" class="{{ 'active' if request.path == href }}">{{ label }}</a>
+        {% for endpoint, label in menus[session['role']] %}
+        {% if endpoint in view_functions %}
+        <a href="{{ url_for(endpoint) }}" class="{{ 'active' if request.endpoint == endpoint }}">{{ label }}</a>
+        {% endif %}
         {% endfor %}
       </div>
       <div class="nav-user">
         <span>{{ session['name'] }}</span>
         <span class="pill">{{ session['role'] | capitalize }}</span>
-        <a class="btn btn-outline" href="{{ url_for('logout') }}">Log out</a>
+        <a class="btn btn-outline" href="{{ url_for('auth.logout') }}">Log out</a>
       </div>
     </nav>
     {% endif %}

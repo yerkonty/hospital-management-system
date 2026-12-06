@@ -1,0 +1,88 @@
+from datetime import date, datetime, timedelta
+
+import psycopg
+from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
+
+from hms import indexes
+from hms.access import require_role
+from hms.queries import book_visit, departments, doctors_in_department, free_slots
+
+bp = Blueprint("booking", __name__)
+
+
+def available_slots(doctor_id, day):
+    slots = [row["free_time"] for row in free_slots(doctor_id, day)]
+    if day == date.today():
+        now = datetime.now().time()
+        slots = [s for s in slots if s > now]
+    return slots
+
+
+def booking_patient(values):
+    """A patient books for themselves, a receptionist books for a chosen patient."""
+    user_id = require_role("patient", "receptionist")
+    if session["role"] == "patient":
+        return user_id, None
+    patient = indexes.patients.get(values.get("patient_id", type=int))
+    if patient is None:
+        abort(404)
+    return patient["patient_id"], patient
+
+
+@bp.route("/book", methods=["GET", "POST"])
+def book():
+    values = request.form if request.method == "POST" else request.args
+    patient_id, patient = booking_patient(values)
+    extra = {"patient_id": patient_id} if patient else {}
+
+    if request.method == "POST":
+        department_id = request.form["department_id"]
+        doctor_id = int(request.form["doctor_id"])
+        day = date.fromisoformat(request.form["day"])
+        slot = request.form.get("slot")
+        reason = request.form.get("reason", "").strip()
+        back = url_for("booking.book", department_id=department_id, doctor_id=doctor_id,
+                       day=day.isoformat(), **extra)
+
+        # first guard: the slot must still be free and inside working hours (Q1).
+        free = [s.strftime("%H:%M") for s in available_slots(doctor_id, day)]
+        if day < date.today() or slot not in free:
+            flash("This time is not available. Please choose another slot")
+            return redirect(back)
+
+        # second guard: the unique index uq_doctor_slot (R1) catches two requests
+        # that passed the first check at the same moment.
+        try:
+            book_visit(patient_id, doctor_id, day, slot, reason)
+        except psycopg.errors.UniqueViolation:
+            flash("Someone has just booked this slot. Please choose another one")
+            return redirect(back)
+
+        flash("Visit booked", "success")
+        if patient:
+            return redirect(url_for("reception.home", q=patient["full_name"]))
+        return redirect(url_for("patient.home"))
+
+    department_id = request.args.get("department_id", type=int)
+    doctor_id = request.args.get("doctor_id", type=int)
+    day = request.args.get("day")
+
+    doctors = doctors_in_department(department_id) if department_id else []
+    if doctor_id not in [d["doctor_id"] for d in doctors]:
+        doctor_id = None
+
+    slots = []
+    if doctor_id and day:
+        if date.fromisoformat(day) < date.today():
+            day = None
+        else:
+            slots = available_slots(doctor_id, date.fromisoformat(day))
+    else:
+        day = None
+
+    return render_template("book.html",
+                           departments=departments(), doctors=doctors,
+                           department_id=department_id, doctor_id=doctor_id,
+                           day=day, slots=slots, patient=patient,
+                           today=date.today().isoformat(),
+                           max_day=(date.today() + timedelta(days=30)).isoformat())

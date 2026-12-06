@@ -83,6 +83,32 @@ def doctor_workload():
         order by completed_visits desc
     """)
 
+def group_visits(rows):
+    # Q3 returns one row per prescription. This joins rows of the same visit
+    # into one visit with a list of medicines, in one pass, O(n). It works
+    # because the query orders rows so that one visit's rows are adjacent.
+    visits = []
+    for row in rows:
+        if not visits or visits[-1]["appointment_id"] != row["appointment_id"]:
+            visits.append({
+                "appointment_id": row["appointment_id"],
+                "appt_date": row["appt_date"],
+                "appt_time": row["appt_time"],
+                "doctor": row["doctor"],
+                "department": row["department"],
+                "diagnosis_text": row["diagnosis_text"],
+                "notes": row["notes"],
+                "medicines": [],
+            })
+        if row["medicine"] is not None:
+            visits[-1]["medicines"].append({
+                "name": row["medicine"],
+                "dosage": row["dosage"],
+                "days": row["duration_days"],
+            })
+    return visits
+
+
 def upcoming_visits(patient_id):
     return query("""
         select a.appointment_id, a.appt_date, a.appt_time, a.reason,

@@ -7,7 +7,10 @@
 {% set current = 4 if day else 3 if doc else 2 if dep else 1 %}
 
 <h1>Book a visit</h1>
-<p class="subtitle">Choose a department, a doctor and a free time slot.</p>
+<p class="subtitle">
+  {% if patient %}Booking for <strong>{{ patient.full_name }}</strong>, born {{ patient.birth_date.strftime('%d.%m.%Y') }}.
+  {% else %}Choose a department, a doctor and a free time slot.{% endif %}
+</p>
 
 <div class="stepper">
   {% for label in ['Department', 'Doctor', 'Date', 'Time'] %}
@@ -19,7 +22,8 @@
 
 <div class="grid grid-2">
   <div class="card">
-    <form method="get" action="{{ url_for('book') }}">
+    <form method="get" action="{{ url_for('booking.book') }}">
+      {% if patient %}<input type="hidden" name="patient_id" value="{{ patient.patient_id }}">{% endif %}
       <div class="field">
         <label for="department_id">Department</label>
         <select class="input" id="department_id" name="department_id" onchange="this.form.submit()">
@@ -54,7 +58,8 @@
     </form>
 
     {% if day %}
-    <form method="post" action="{{ url_for('book') }}">
+    <form method="post" action="{{ url_for('booking.book') }}">
+      {% if patient %}<input type="hidden" name="patient_id" value="{{ patient.patient_id }}">{% endif %}
       <input type="hidden" name="department_id" value="{{ department_id }}">
       <input type="hidden" name="doctor_id" value="{{ doctor_id }}">
       <input type="hidden" name="day" value="{{ day }}">
