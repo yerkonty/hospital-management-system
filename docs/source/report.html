@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HMS: Project Report</title>
+<link rel="stylesheet" href="print.css">
+<style>
+  .shot { width: 100%; border: 1px solid var(--line); border-radius: 8px; margin: 6px 0 4px; }
+  .caption { font-size: 9pt; color: var(--muted); margin-bottom: 12px; }
+  .status-done { color: var(--green); font-weight: 600; }
+  .status-part { color: #c2410c; font-weight: 600; }
+  .status-no { color: var(--red); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="brand"><span class="logo">+</span>HMS · Hospital Management System</div>
+  <h1>Project report</h1>
+  <p class="muted">Database Systems and Application Development + Data Structures · CAU Tashkent · Fall 2026</p>
+  <table style="margin-top: 10px; max-width: 420px;">
+    <tr><th>Member</th><th>Student ID</th></tr>
+    <tr><td>Elbek Kurbanov</td><td>260773</td></tr>
+    <tr><td>Yerkhan Nurulla</td><td>250385</td></tr>
+  </table>
+  <p class="small">Source code: <a href="https://github.com/yerkonty/hospital-management-system">github.com/yerkonty/hospital-management-system</a></p>
+</div>
+
+<h2>1. Objective</h2>
+<p>Clinics that keep patient cards on paper or in spreadsheets lose records, double-book doctors, cannot read handwritten
+prescriptions and do not see which medicines run out. We built a web application where patients book appointments, doctors
+record diagnoses and prescriptions, reception registers patients, and the admin sees statistics and medicine stock.
+All data lives in one normalized PostgreSQL database. For the Data Structures course the application uses three structures
+implemented from scratch: a hash table, a min-heap and a trie.</p>
+
+<h2>2. Requirements coverage</h2>
+<table>
+  <tr><th>Proposal item</th><th>Status</th><th>Where</th></tr>
+  <tr><td>(1) Registration and login with roles</td><td class="status-done">Done</td><td>login for 4 roles, patient self-registration, salted password hashes</td></tr>
+  <tr><td>(2) CRUD for patient and doctor records</td><td class="status-part">Partly</td><td>patients: create (reception, self-registration), read (search, cards); doctors and departments come from the seed, no admin UI yet</td></tr>
+  <tr><td>(3) Booking with free-slot search, no double booking</td><td class="status-done">Done</td><td>Q1 calendar grid, partial unique index R1, trigger R2, one visit per doctor per day</td></tr>
+  <tr><td>(4) Doctor's daily schedule</td><td class="status-done">Done</td><td>Q2 + min-heap queue, day navigation</td></tr>
+  <tr><td>(5) Diagnosis and prescription storage</td><td class="status-done">Done</td><td>one transaction, trie autocomplete</td></tr>
+  <tr><td>(6) Medical history / report page</td><td class="status-done">Done</td><td>Q3 for patient history and doctor's patient card</td></tr>
+  <tr><td>(7) Admin dashboard: visits per department, low stock</td><td class="status-done">Done</td><td>Q4, Q6, min-heap low stock, medicine stock page</td></tr>
+  <tr><td>Queries Q1–Q6</td><td class="status-done">Done</td><td><code>src/hms/queries.py</code>, <code>sql/queries.sql</code></td></tr>
+  <tr><td>Tests T1–T5</td><td class="status-done">Done</td><td><code>sql/tests_sql.sql</code>, <code>tests/test_app.py</code></td></tr>
+  <tr><td>Deployment (recommended)</td><td class="status-no">Not done</td><td>demo runs locally</td></tr>
+</table>
+
+<h2>3. Architecture</h2>
+<pre>browser ──► Flask route (routes/*.py) ──► require_role()   role check + R6
+                     │
+                     ├──► indexes.py  (memory)  HashTable · Trie · MinHeap   fast reads
+                     └──► queries.py  ──► PostgreSQL                          source of truth
+           ◄── render_template (Jinja2) ◄──</pre>
+<p><b>Stack:</b> Python 3.13, Flask 3.1, psycopg 3, PostgreSQL 18 (schema compatible with 16+), Jinja2 templates, one CSS file and small JavaScript files.
+The code is a Python package under <code>src/hms</code> with one Flask blueprint per role (<code>auth</code>, <code>patient</code>,
+<code>booking</code>, <code>doctor</code>, <code>reception</code>, <code>admin</code>, <code>api</code>).
+All SQL is in <code>queries.py</code> and every value is passed as a parameter, so SQL injection is not possible.</p>
+<p><b>In-memory indexes.</b> When the app starts, <code>indexes.build()</code> reads users, patients and medicines with <code>select</code>
+and fills the hash tables and tries. Every write goes to the database first; after it succeeds the route updates the matching index,
+so memory and database stay consistent.</p>
+
+<h2>4. Database design</h2>
+<p>Eight tables: <b>department</b>, <b>doctor</b>, <b>staff</b>, <b>patient</b>, <b>appointment</b>, <b>diagnosis</b>, <b>medicine</b>,
+<b>prescription</b>. Patient–Doctor is M:N resolved by <code>appointment</code>; Diagnosis–Medicine is M:N resolved by
+<code>prescription</code>; Appointment–Diagnosis is 1 : 0..1. The schema is in 3NF: the visit card (0NF) was split by removing
+the repeating medicine group (1NF), partial dependencies on patient, doctor and medicine (2NF) and the transitive dependency
+doctor → department → floor (3NF).</p>
+
+<h3>Business rules</h3>
+<table>
+  <tr><th>Rule</th><th>Implementation</th></tr>
+  <tr><td>R1 a doctor has no two active visits in one slot</td><td>partial unique index <code>uq_doctor_slot (doctor_id, appt_date, appt_time) where status &lt;&gt; 'cancelled'</code></td></tr>
+  <tr><td>R2 visits inside working hours</td><td>trigger <code>trg_working_hours</code> with PL/pgSQL function; a CHECK cannot read the doctor table</td></tr>
+  <tr><td>R3 at most one diagnosis per visit</td><td><code>unique</code> on <code>diagnosis.appointment_id</code></td></tr>
+  <tr><td>R4 medicine once per diagnosis, positive duration, non-negative stock</td><td><code>unique (diagnosis_id, medicine_id)</code>, <code>check (duration_days &gt; 0)</code>, <code>check (stock_qty &gt;= 0)</code></td></tr>
+  <tr><td>R5 M:N relations</td><td>link tables <code>appointment</code>, <code>prescription</code></td></tr>
+  <tr><td>R6 patients see their own records, doctors their own patients</td><td>user id from the signed session; queries filter by <code>patient_id</code> / <code>doctor_id</code></td></tr>
+</table>
+
+<h3>Concurrency</h3>
+<p>Booking has two guards. The application checks that the slot is still free (Q1); if two requests pass this check at the same moment,
+the unique index lets only one <code>insert</code> through and the other receives a unique violation, which the app turns into a message.
+Completing a visit writes the diagnosis, all prescriptions and the status change in one transaction and locks the visit row with
+<code>select … for update</code>, so it is atomic and cannot happen twice.</p>
+
+<h2>5. Main queries</h2>
+<table>
+  <tr><th></th><th>Purpose</th><th>Techniques</th></tr>
+  <tr><td>Q1</td><td>free slots of a doctor on a date</td><td><code>generate_series</code> of timestamps (lateral), <code>not in</code> subquery</td></tr>
+  <tr><td>Q2</td><td>doctor's schedule for a day</td><td>inner join, order by</td></tr>
+  <tr><td>Q3</td><td>patient's medical history</td><td>inner joins + left joins to prescription and medicine</td></tr>
+  <tr><td>Q4</td><td>visits per department per month</td><td><code>group by</code>, <code>count</code>, <code>to_char</code></td></tr>
+  <tr><td>Q5</td><td>medicines with low stock</td><td>filter, order by</td></tr>
+  <tr><td>Q6</td><td>doctor workload ranking (30 days)</td><td>left join with conditions in <code>on</code>, <code>rank() over</code></td></tr>
+</table>
+<p>Other techniques: conditional aggregates <code>count(*) filter (where …)</code>, <code>date_trunc</code>, <code>insert/update … returning</code>,
+transactions, row locks.</p>
+
+<h2>6. Data structures</h2>
+<table>
+  <tr><th>Structure</th><th>Design</th><th>Complexity</th><th>Used for</th></tr>
+  <tr><td><b>HashTable</b></td><td>separate chaining, polynomial hash ×31, doubles at load factor 0.75</td><td>put/get/remove O(1) average (amortized), O(n) worst</td><td>login by email, patients and medicines by id, duplicate checks, children of trie nodes</td></tr>
+  <tr><td><b>MinHeap</b></td><td>array-based binary heap, sift up / sift down</td><td>push, pop O(log n); peek O(1)</td><td>doctor's queue ordered by time; five lowest stocks on the dashboard</td></tr>
+  <tr><td><b>Trie</b></td><td>prefix tree, children in our HashTable, values stored at word end</td><td>insert, find O(L); prefix search O(L + S)</td><td>medicine autocomplete, live patient search by first or last name</td></tr>
+</table>
+<p><b>Why not only SQL?</b> Autocomplete with <code>like 'abc%'</code> would send a database query on every key press; the trie answers
+from memory in time that depends on the prefix length, not on the number of medicines. The heap returns the next patient in O(1) and
+accepts new visits in O(log n) without re-sorting; its five lowest stocks are identical to Q5, which a test verifies. The price is memory
+and the need to update the indexes on every write.</p>
+
+<img class="shot" src="img/doctor.png">
+<p class="caption">Doctor's day: the "Next patient" card is the root of the min-heap, the queue below is popped in order.</p>
+
+<h2>7. Testing</h2>
+<table>
+  <tr><th>Test</th><th>Result</th></tr>
+  <tr><td>T1 same doctor, date, time twice · T1b cancel and rebook</td><td>unique violation · success</td></tr>
+  <tr><td>T2 appointment for patient 999999</td><td>foreign key violation</td></tr>
+  <tr><td>T3 second diagnosis for one visit</td><td>unique violation</td></tr>
+  <tr><td>T4 duration 0 · stock −5 · same medicine twice</td><td>check / unique violations</td></tr>
+  <tr><td>R2 visits at 07:00 and 17:00 for a 09:00–17:00 doctor</td><td>trigger error; 16:30 accepted</td></tr>
+  <tr><td>T5 book → complete with diagnosis and prescription → history</td><td>visit visible in Q3 (end-to-end test)</td></tr>
+  <tr><td>Data structure unit tests</td><td>hash table, heap, trie: all pass</td></tr>
+  <tr><td>Role access and R6, slot rules, registration</td><td>all pass</td></tr>
+</table>
+<p>SQL tests run in one transaction and roll back, so they can run on the demo database. Seed data (Faker, fixed seed): 3 staff,
+6 departments, 15 doctors, 200 patients, 40 medicines, about 400 appointments with matching diagnoses and prescriptions.</p>
+
+<h2>8. How to run</h2>
+<pre>pip install -r requirements.txt
+copy .env.example .env            # DATABASE_URL and SECRET_KEY
+python scripts/init_db.py         # schema + seed
+python -m hms                     # http://127.0.0.1:5000, password123 for demo accounts</pre>
+
+<h2>9. Limitations and future work</h2>
+<ul>
+  <li>Admin user interface for doctors and departments (create, edit) is not implemented yet.</li>
+  <li>In-memory indexes belong to one server process; several processes would need a shared cache or <code>pg_trgm</code> search in PostgreSQL.</li>
+  <li>Stock is not reduced by prescriptions because the schema has no quantity per prescription.</li>
+  <li>Planned: cloud deployment (Gunicorn, Nginx, HTTPS), e-mail/SMS reminders, PDF reports, O(n) heapify and urgency-based priority.</li>
+</ul>
+
+</body>
+</html>

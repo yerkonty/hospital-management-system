@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>HMS: Defense Questions and Answers</title>
+<link rel="stylesheet" href="print.css">
+</head>
+<body>
+
+<div class="cover">
+  <div class="brand"><span class="logo">+</span>HMS · Hospital Management System</div>
+  <h1>Defense: questions &amp; answers</h1>
+  <p class="muted">Data Structures + Database Systems and Application Development · CAU Tashkent · Elbek Kurbanov, Yerkhan Nurulla</p>
+  <p class="small">Как пользоваться: вопрос и ответ на английском (их можно говорить как есть), серым — пояснение на русском.
+  Синие метки вида <span class="where">file.py:13</span> — где лежит код. В PDF они кликабельны и открывают строку на GitHub.</p>
+</div>
+
+<h2>1. Time complexity cheat sheet</h2>
+
+<h3>HashTable — separate chaining, resize at load factor 0.75</h3>
+<p><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/hash_table.py">src/hms/ds/hash_table.py</a></p>
+<table>
+  <tr><th>Operation</th><th>Average</th><th>Worst</th><th>Why</th></tr>
+  <tr><td><code>_hash(key)</code></td><td>O(k)</td><td>O(k)</td><td>k = length of the key string, usually treated as O(1)</td></tr>
+  <tr><td><code>put</code></td><td>O(1) amortized</td><td>O(n)</td><td>one bucket scan; worst case = all keys in one bucket, or the put that triggers a resize</td></tr>
+  <tr><td><code>get / contains / remove</code></td><td>O(1)</td><td>O(n)</td><td>hash → bucket → scan a short list (≈ load factor ≤ 0.75 items)</td></tr>
+  <tr><td><code>_resize</code></td><td colspan="2">O(n)</td><td>capacity doubles, every key is rehashed; happens rarely, so each put pays O(1) on average</td></tr>
+  <tr><td><code>items</code></td><td colspan="2">O(n + capacity)</td><td>visits every bucket</td></tr>
+  <tr><td>Space</td><td colspan="2">O(n + capacity)</td><td>capacity ≤ 2·n/0.75 after resizes</td></tr>
+</table>
+
+<h3>MinHeap — binary heap stored in an array</h3>
+<p><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/min_heap.py">src/hms/ds/min_heap.py</a></p>
+<table>
+  <tr><th>Operation</th><th>Cost</th><th>Why</th></tr>
+  <tr><td><code>push</code></td><td>O(log n)</td><td>append at the end + sift up, at most the tree height</td></tr>
+  <tr><td><code>pop</code></td><td>O(log n)</td><td>swap root with last, remove, sift down</td></tr>
+  <tr><td><code>peek / is_empty / len</code></td><td>O(1)</td><td>the minimum is always at index 0</td></tr>
+  <tr><td>build from n items (n pushes)</td><td>O(n log n)</td><td>we push one by one; bottom-up heapify would be O(n) — possible improvement</td></tr>
+  <tr><td>top-k smallest</td><td>O(n log n + k log n)</td><td>build + k pops (admin "running out soon", k = 5)</td></tr>
+  <tr><td>Space</td><td>O(n)</td><td>one Python list</td></tr>
+</table>
+
+<h3>Trie — prefix tree, children stored in our HashTable</h3>
+<p><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/trie.py">src/hms/ds/trie.py</a></p>
+<table>
+  <tr><th>Operation</th><th>Cost</th><th>Why</th></tr>
+  <tr><td><code>insert(word)</code></td><td>O(L)</td><td>L = word length; each step is a HashTable get/put, O(1) average</td></tr>
+  <tr><td><code>_find_node / contains</code></td><td>O(L)</td><td>walk down one character at a time</td></tr>
+  <tr><td><code>starts_with(prefix, limit)</code></td><td>O(L + S)</td><td>S = nodes visited under the prefix until <code>limit</code> results are found; does <b>not</b> depend on the total number of words</td></tr>
+  <tr><td>Space</td><td>O(total characters)</td><td>shared prefixes are stored once; each node also holds a small HashTable (memory cost)</td></tr>
+</table>
+
+<h3>Where each structure is used in the app</h3>
+<table>
+  <tr><th>Feature</th><th>Structure</th><th>Cost per request</th><th>Code</th></tr>
+  <tr><td>Login by email</td><td>HashTable <code>users</code></td><td>O(1)</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/auth.py#L40">auth.py:40</a></td></tr>
+  <tr><td>Duplicate email on registration</td><td>HashTable <code>users.contains</code></td><td>O(1)</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/forms.py#L14">forms.py:14</a></td></tr>
+  <tr><td>Patient / medicine by id</td><td>HashTable <code>patients</code>, <code>medicines</code></td><td>O(1)</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/indexes.py#L12">indexes.py:12</a></td></tr>
+  <tr><td>Same medicine twice in a prescription</td><td>HashTable <code>seen</code></td><td>O(m)</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/doctor.py#L47">doctor.py:47</a></td></tr>
+  <tr><td>Patient's own visits on the booking grid</td><td>HashTable <code>patient_times</code></td><td>O(slots)</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/booking.py#L27">booking.py:27</a></td></tr>
+  <tr><td>Doctor's queue, "Next patient"</td><td>MinHeap by visit time</td><td>O(n log n) build, O(1) next</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/doctor.py#L24">doctor.py:24</a></td></tr>
+  <tr><td>Admin "Running out soon"</td><td>MinHeap by stock</td><td>O(n log n + k log n)</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/admin.py#L17">admin.py:17</a></td></tr>
+  <tr><td>Medicine autocomplete</td><td>Trie <code>medicine_names</code></td><td>O(L + S)</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/indexes.py#L71">indexes.py:71</a>, <a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/static/visit.js">visit.js</a></td></tr>
+  <tr><td>Patient search (any word of the name)</td><td>Trie <code>patient_names</code> + HashTable to remove duplicates</td><td>O(L + S + c)</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/indexes.py#L53">indexes.py:53</a></td></tr>
+</table>
+
+<h2>2. Data Structures — questions</h2>
+
+<h3>General</h3>
+
+<div class="qa"><div class="q"><span class="num">D1</span>Which data structures did you implement and why these three?</div>
+<div class="a">HashTable, MinHeap and Trie, all from scratch, without <code>dict</code> or <code>heapq</code> inside. Each one solves a real need of the app: the hash table gives O(1) lookups by key (login, ids, duplicate checks), the heap gives the next smallest item (next patient, lowest stock), and the trie gives prefix search for autocomplete.</div>
+<div class="ru">Каждую структуру можно показать на живой странице: вход, расписание врача, подсказки лекарств.</div></div>
+
+<div class="qa"><div class="q"><span class="num">D2</span>The database already stores everything. Why keep data structures in memory?</div>
+<div class="a">PostgreSQL is the source of truth. The structures are a fast read layer, built once at startup from <code>select</code> queries. Reads that happen on every key press or every login are answered from memory without a network round trip. Every write goes to the database first and then updates the index in the same request, so both stay consistent.</div>
+<div class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/indexes.py#L18">indexes.py:18 build()</a></div> <div class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/app.py#L18">app.py:18</a></div></div>
+
+<div class="qa"><div class="q"><span class="num">D3</span>What happens if data changes in the database directly (psql, another server)?</div>
+<div class="a">The in-memory index would be stale until the app restarts. In our app every change goes through the web app, which updates both. For several server processes we would need a shared cache or search inside the database (for example <code>pg_trgm</code>). This is a known trade-off: speed vs. consistency and memory.</div></div>
+
+<h3>HashTable</h3>
+
+<div class="qa"><div class="q"><span class="num">D4</span>How does your hash function work?</div>
+<div class="a">Polynomial rolling hash over the characters of <code>str(key)</code>: <code>h = h * 31 + ord(ch)</code>, then <code>h % capacity</code>. 31 is a small odd prime, so different orders of the same letters give different hashes ("ab" ≠ "ba").</div>
+<pre>def _hash(self, key):
+    h = 0
+    for ch in str(key):
+        h = h * 31 + ord(ch)
+    return h % self.capacity</pre>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/hash_table.py#L7">hash_table.py:7</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">D5</span>How do you handle collisions?</div>
+<div class="a">Separate chaining. Each bucket is a list of <code>[key, value]</code> pairs. On a collision the new pair is appended to the same bucket. <code>get</code> scans only that bucket.</div>
+<div class="ru">Альтернатива — open addressing (linear probing): при коллизии ищем следующую свободную ячейку. Chaining проще удалять и он не деградирует так резко при высокой загрузке.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/hash_table.py#L13">hash_table.py:13 put</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">D6</span>What is the load factor and when do you resize?</div>
+<div class="a">Load factor = size / capacity. When it goes above 0.75 the capacity doubles and every key is re-inserted, because the bucket index depends on the capacity (<code>% capacity</code>). This keeps buckets short, so lookups stay O(1) on average.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/hash_table.py#L22">hash_table.py:22</a></span> <span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/hash_table.py#L48">hash_table.py:48 _resize</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">D7</span>Resize is O(n). Why do you still say put is O(1)?</div>
+<div class="a">Amortized analysis. Capacity doubles, so after a resize to 2c we need about 0.75·c more inserts before the next one. The O(n) cost is spread over those n inserts, so each insert pays O(1) on average.</div></div>
+
+<div class="qa"><div class="q"><span class="num">D8</span>What is the worst case and when could it happen?</div>
+<div class="a">O(n) per lookup, when all keys fall into one bucket (bad hash function or adversarial keys). Resizing and a hash that mixes all characters make it very unlikely.</div></div>
+
+<div class="qa"><div class="q"><span class="num">D9</span>Why is updating an existing key not increasing size?</div>
+<div class="a"><code>put</code> first scans the bucket; if the key exists it replaces the value and returns before <code>size += 1</code>. A test checks this (<code>len(table) == 2</code> after updating).</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/tests/test_ds.py">tests/test_ds.py</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">D10</span>Can keys be numbers and <code>time</code> objects, not only strings?</div>
+<div class="a">Yes. The hash uses <code>str(key)</code>, and equality uses <code>==</code>. We use emails (str), ids (int) and visit times (<code>datetime.time</code>) as keys.</div></div>
+
+<h3>MinHeap</h3>
+
+<div class="qa"><div class="q"><span class="num">D11</span>How is the heap stored? Give the index formulas.</div>
+<div class="a">As a complete binary tree in a Python list. For index <code>i</code>: parent <code>(i - 1) // 2</code>, left child <code>2i + 1</code>, right child <code>2i + 2</code>. No pointers needed, and the tree is always balanced, so the height is ⌊log₂ n⌋.</div></div>
+
+<div class="qa"><div class="q"><span class="num">D12</span>Walk me through push and pop.</div>
+<div class="a"><b>push:</b> append <code>[priority, value]</code> at the end, then sift up: while the item is smaller than its parent, swap them. <b>pop:</b> swap the root with the last item, remove the last (that is the minimum), then sift down from the root: swap with the smaller child until both children are larger. Both are O(log n).</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/min_heap.py#L5">min_heap.py:5 push</a></span> <span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/min_heap.py#L9">:9 pop</a></span> <span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/min_heap.py#L29">:29 sift up</a></span> <span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/min_heap.py#L38">:38 sift down</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">D13</span>Why a heap if SQL already has <code>order by</code>? (doctor queue, Q5)</div>
+<div class="a"><code>order by</code> sorts the whole result again on every request. A heap keeps only the order we need: the minimum is available in O(1), the next one in O(log n), and a late booking can be added in O(log n) without re-sorting. For the top-k lowest stocks we need k pops, not a full sort. On the dashboard the heap returns exactly the same five medicines as Q5; a test checks that.</div>
+<div class="ru">Честно: для 40 лекарств разница по скорости незаметна. Смысл — модель «очереди с приоритетом», которая остаётся эффективной при росте n.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/admin.py#L17">admin.py:17 running_out</a></span> <span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/tests/test_app.py">test_app.py test_heap_matches_q5</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">D14</span>What is the priority in the doctor's queue? Could it be something else?</div>
+<div class="a">The visit time (<code>appt_time</code>). Only the priority is compared, so values can be any dict. Priority could easily become a tuple like <code>(urgency, time)</code> to let urgent patients go first; Python compares tuples element by element.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/doctor.py#L24">doctor.py:24–36</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">D15</span>Your heap is built with n pushes — O(n log n). Can it be faster?</div>
+<div class="a">Yes, bottom-up heapify: put all items in the array, then sift down from the last parent to the root — O(n). For top-k we could also keep a max-heap of size k: O(n log k). We kept pushes for simplicity; with n ≈ 40 medicines or ≈ 16 visits per day it makes no difference.</div></div>
+
+<div class="qa"><div class="q"><span class="num">D16</span>What happens when you pop from an empty heap?</div>
+<div class="a">It raises <code>IndexError("pop from empty heap")</code>, like Python's <code>list.pop</code>. The app checks <code>is_empty()</code> first. A unit test covers this.</div></div>
+
+<h3>Trie</h3>
+
+<div class="qa"><div class="q"><span class="num">D17</span>Why a trie if PostgreSQL has <code>like 'para%'</code>?</div>
+<div class="a"><code>like</code> is a network round trip to the database on every key press. The trie answers in memory in O(L), where L is the prefix length, independent of how many medicines or patients exist. The price is memory. It is a speed vs. memory trade-off, and autocomplete is exactly the case where speed per key press matters.</div>
+<div class="ru">Если спросят «а индекс в PostgreSQL?» — btree-индекс ускоряет <code>like 'abc%'</code>, но запрос всё равно идёт по сети на каждое нажатие.</div></div>
+
+<div class="qa"><div class="q"><span class="num">D18</span>Explain insert and starts_with.</div>
+<div class="a"><b>insert:</b> lowercase the word, walk from the root; for each character get the child from the node's HashTable or create it; at the last node append the value. <b>starts_with:</b> walk down the prefix (<code>_find_node</code>); if a character is missing, return []; otherwise depth-first search under that node and collect values until <code>limit</code> results.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/trie.py#L15">trie.py:15 insert</a></span> <span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/trie.py#L38">:38 starts_with</a></span> <span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/ds/trie.py#L46">:46 _collect (DFS)</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">D19</span>Why are a node's children stored in your HashTable and not in an array of 26?</div>
+<div class="a">Names contain capital letters, spaces, digits ("Vitamin D3") and could contain Cyrillic. A fixed 26-slot array would not fit and would waste memory for empty slots. The HashTable gives O(1) lookup of the next character for any symbol, and it reuses our own structure: one data structure is built on another.</div></div>
+
+<div class="qa"><div class="q"><span class="num">D20</span>Why is <code>values</code> a list and not a boolean <code>is_end</code>?</div>
+<div class="a">We need to return data, not just "the word exists": the medicine row or patient row. A list because two patients can have the same name; both rows end at the same node.</div></div>
+
+<div class="qa"><div class="q"><span class="num">D21</span>How does patient search find "Jones" when the name is "Angela Jones"?</div>
+<div class="a">Every word of the name is inserted separately ("angela", "jones"), so a prefix of the first or last name finds the patient. With two words ("jo cl") we take candidates for the first word and keep only those where another word of the name starts with the second word. A HashTable of seen ids removes duplicates.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/indexes.py#L34">indexes.py:34 add_patient</a></span> <span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/indexes.py#L53">:53 search_patients</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">D22</span>Why are results sorted afterwards? Does the trie not keep order?</div>
+<div class="a">Children are in a HashTable, which has no order, so DFS order is not alphabetical. We sort only the ≤ 10 results, O(r log r) with tiny r. A sorted-children trie would return them in order but costs more per insert.</div></div>
+
+<div class="qa"><div class="q"><span class="num">D23</span>How is case-insensitive search done?</div>
+<div class="a">Both <code>insert</code> and <code>_find_node</code> call <code>.lower()</code>. The original spelling stays in the stored value, so "PARA", "Para" and "para" find "Paracetamol".</div></div>
+
+<div class="qa"><div class="q"><span class="num">D24</span>How do the in-memory indexes stay correct after a new patient or medicine?</div>
+<div class="a">After the <code>insert ... returning</code> succeeds, the route calls <code>indexes.add_patient(row)</code> or <code>add_medicine(row)</code>, which puts the row into the HashTables and the Trie. Stock updates change the same dict object that the trie holds, so both see the new value.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/reception.py#L24">reception.py:24</a></span> <span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/admin.py#L60">admin.py:60</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">D25</span>How did you test the data structures?</div>
+<div class="a">Plain <code>assert</code> tests in <code>tests/test_ds.py</code>: put/get/update/remove, 100 inserts forcing resize; heap order with random input, empty pop raises; trie prefix, case, word that is a prefix of another word, same names, <code>limit</code>. Plus end-to-end tests that use them through the app.</div></div>
+
+<div class="pagebreak"></div>
+<h2>3. Database Systems — questions</h2>
+
+<h3>Design and normalization</h3>
+
+<div class="qa"><div class="q"><span class="num">B1</span>Describe your schema.</div>
+<div class="a">8 tables: department, doctor, staff, patient, appointment, diagnosis, medicine, prescription. Patient–Doctor is M:N resolved by <code>appointment</code>. Diagnosis–Medicine is M:N resolved by <code>prescription</code>. Appointment–Diagnosis is 1:0..1 (unique <code>appointment_id</code> in diagnosis).</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/sql/schema.sql">sql/schema.sql</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">B2</span>Walk me through normalization.</div>
+<div class="a"><b>0NF:</b> one paper visit card with a repeating group of medicines. <b>1NF:</b> atomic values, one row per visit–medicine. <b>2NF:</b> remove partial dependencies: patient_id → patient data, doctor_id → doctor data, medicine_id → medicine data, visit → diagnosis; tables PATIENT, DOCTOR, APPOINTMENT, DIAGNOSIS, MEDICINE, PRESCRIPTION. <b>3NF:</b> remove transitive dependency doctor_id → department_id → department name/floor, so DEPARTMENT is separate. Every non-key column depends on the key, the whole key and nothing but the key.</div></div>
+
+<div class="qa"><div class="q"><span class="num">B3</span>Why are staff, doctors and patients in three tables and not one "users" table?</div>
+<div class="a">They have different columns and relations: doctors have a department and working hours, patients have birth date and gender, staff have a role. One table would need many nullable columns. Login merges them in memory: three <code>select</code>s into one HashTable keyed by email.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/indexes.py#L18">indexes.py:18</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">B4</span>Why SERIAL primary keys and not email as key?</div>
+<div class="a">Surrogate keys are short, never change and are cheap to reference in foreign keys. Email can change and is a long string; it is still protected by a UNIQUE constraint.</div></div>
+
+<h3>Constraints and business rules</h3>
+
+<table>
+  <tr><th>Rule</th><th>How</th><th>Where</th></tr>
+  <tr><td>R1 no double booking</td><td>partial unique index <code>uq_doctor_slot (doctor_id, appt_date, appt_time) where status &lt;&gt; 'cancelled'</code></td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/sql/schema.sql#L55">schema.sql:55</a> <a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/booking.py#L85">booking.py:85</a></td></tr>
+  <tr><td>R2 working hours</td><td>trigger <code>trg_working_hours</code> → <code>check_working_hours()</code> (PL/pgSQL)</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/sql/schema.sql#L61">schema.sql:61</a> <a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/sql/schema.sql#L79">:79</a></td></tr>
+  <tr><td>R3 one diagnosis per visit</td><td><code>appointment_id int not null unique</code> in diagnosis</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/sql/schema.sql#L86">schema.sql:86</a></td></tr>
+  <tr><td>R4 medicine once, days &gt; 0, stock ≥ 0</td><td><code>unique (diagnosis_id, medicine_id)</code>, <code>check (duration_days &gt; 0)</code>, <code>check (stock_qty &gt;= 0)</code></td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/sql/schema.sql#L107">schema.sql:107–108</a> <a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/sql/schema.sql#L96">:96</a></td></tr>
+  <tr><td>R5 M:N relations</td><td>link tables <code>appointment</code>, <code>prescription</code></td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/sql/schema.sql#L42">schema.sql:42</a> <a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/sql/schema.sql#L102">:102</a></td></tr>
+  <tr><td>R6 see only own records</td><td>id from the signed session + <code>where patient_id = %s</code> / <code>doctor_id = %s</code></td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/access.py#L4">access.py:4</a> <a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L218">queries.py:218</a></td></tr>
+  <tr><td>Other checks</td><td><code>work_end &gt; work_start</code>, <code>birth_date &lt;= current_date</code>, <code>gender in ('M','F')</code>, <code>status in (...)</code>, <code>role in (...)</code></td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/sql/schema.sql#L20">schema.sql:20, 27, 35, 36, 49</a></td></tr>
+</table>
+
+<div class="qa"><div class="q"><span class="num">B5</span>Why a partial unique index and not a plain UNIQUE for R1?</div>
+<div class="a">A plain UNIQUE on (doctor, date, time) would also count cancelled rows, so a cancelled slot could never be booked again. The partial index covers only rows <code>where status &lt;&gt; 'cancelled'</code>. Test T1b shows: cancel, then book the same slot again — success.</div></div>
+
+<div class="qa"><div class="q"><span class="num">B6</span>Why is R2 a trigger and not a CHECK constraint?</div>
+<div class="a">A CHECK can only see columns of the same row. Working hours are in another table (<code>doctor</code>). The trigger runs <code>before insert or update of doctor_id, appt_time</code>, reads the doctor's hours and raises an exception with <code>errcode = 'check_violation'</code>, so Python sees it as a normal CheckViolation.</div>
+<pre>if new.appt_time &lt; d_start or new.appt_time &gt;= d_end then
+    raise exception 'visit at % is outside working hours % - % of doctor %', ...
+        using errcode = 'check_violation';</pre></div>
+
+<div class="qa"><div class="q"><span class="num">B7</span>You check free slots in Python. Why do you also need the unique index? (race condition)</div>
+<div class="a">Between the check and the insert there is a gap. Two patients can both see 10:30 as free and both press "book". Both pass the Python check. The database index lets only the first insert through; the second gets <code>UniqueViolation</code>, which we catch and show a message. Only the database can guarantee this atomically. Python check = nice message; database = guarantee.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/booking.py#L74">booking.py:74 first guard</a></span> <span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/booking.py#L85">:85 second guard</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">B8</span>What happens with ON DELETE? Can I delete a doctor who has appointments?</div>
+<div class="a">Foreign keys use the default <code>NO ACTION</code>, so deleting a doctor or patient with visits is refused. That is intentional: medical history must not disappear. In the app we cancel visits instead of deleting them.</div></div>
+
+<h3>Queries Q1–Q6 and SQL techniques</h3>
+
+<table>
+  <tr><th></th><th>Query</th><th>Techniques</th><th>Code</th></tr>
+  <tr><td>Q1</td><td>free slots of a doctor on a day</td><td><code>generate_series</code> of timestamps, implicit LATERAL join (function in FROM uses <code>d.work_start</code>), <code>not in</code> subquery, casts <code>::date ::time</code>, interval arithmetic</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L5">queries.py:5</a></td></tr>
+  <tr><td>Q2</td><td>doctor's schedule for a day</td><td>INNER JOIN, filter, <code>order by</code></td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L24">queries.py:24</a></td></tr>
+  <tr><td>Q3</td><td>patient's medical history</td><td>INNER JOIN doctor, department, diagnosis + LEFT JOIN prescription, medicine</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L36">queries.py:36</a></td></tr>
+  <tr><td>Q4</td><td>visits per department per month</td><td><code>group by</code>, <code>count(*)</code>, <code>to_char(date,'YYYY-MM')</code></td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L52">queries.py:52</a></td></tr>
+  <tr><td>Q5</td><td>low-stock medicines</td><td>parameterized filter + <code>order by</code></td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L65">queries.py:65</a></td></tr>
+  <tr><td>Q6</td><td>doctor workload ranking</td><td>LEFT JOIN with conditions in <code>on</code>, <code>group by</code>, window function <code>rank() over (order by ...)</code></td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L74">queries.py:74</a></td></tr>
+  <tr><td>+</td><td>calendar grid of a day</td><td><code>cross join generate_series</code> + LEFT JOIN appointment (taken flag)</td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L152">queries.py:152</a></td></tr>
+  <tr><td>+</td><td>my patients, month stats</td><td>aggregate <code>FILTER (where ...)</code>, <code>max/min</code>, <code>date_trunc('month', ...)</code></td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L283">queries.py:283</a> <a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L331">:331</a></td></tr>
+  <tr><td>+</td><td>writes</td><td><code>insert ... returning</code>, <code>update ... returning</code>, <code>select ... for update</code></td><td><a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L128">queries.py:128</a> <a class="where" href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L244">:244</a></td></tr>
+</table>
+
+<div class="qa"><div class="q"><span class="num">B9</span>Explain Q1 step by step.</div>
+<div class="a"><code>generate_series(day + work_start, day + work_end − 30 min, 30 min)</code> creates every 30-minute slot of the doctor's day. <code>not in (select appt_time ... where status &lt;&gt; 'cancelled')</code> removes taken slots. Because the function in FROM refers to <code>d.work_start</code>, it is a lateral join: the series is generated per doctor row.</div>
+<pre>select slot::time as free_time
+from doctor d,
+     generate_series(%(day)s::date + d.work_start,
+                     %(day)s::date + d.work_end - interval '30 minutes',
+                     interval '30 minutes') as slot
+where d.doctor_id = %(doctor_id)s
+  and slot::time not in (select appt_time from appointment
+                         where doctor_id = %(doctor_id)s and appt_date = %(day)s
+                           and status &lt;&gt; 'cancelled')</pre>
+<div class="ru">Ловушка: <code>not in</code> ломается, если в подзапросе есть NULL. У нас <code>appt_time not null</code>, поэтому безопасно. Альтернатива — <code>not exists</code> или <code>left join ... where a.id is null</code>.</div></div>
+
+<div class="qa"><div class="q"><span class="num">B10</span>INNER vs LEFT JOIN in Q3 — why both?</div>
+<div class="a"><code>join diagnosis</code> (inner) keeps only visits that have a diagnosis, i.e. completed visits. <code>left join prescription / medicine</code> keeps a visit even if no medicine was prescribed; then medicine columns are NULL.</div></div>
+
+<div class="qa"><div class="q"><span class="num">B11</span>In Q6 the filter is inside ON, not WHERE. Why?</div>
+<div class="a">With a LEFT JOIN, a condition in WHERE runs after the join and removes rows where the right side is NULL, turning it into an inner join: doctors with zero visits disappear. In ON the condition only decides which appointments match; every doctor stays, with count 0.</div>
+<pre>from doctor d
+left join appointment a
+       on a.doctor_id = d.doctor_id
+      and a.status = 'completed'
+      and a.appt_date &gt;= current_date - interval '30 days'</pre></div>
+
+<div class="qa"><div class="q"><span class="num">B12</span><code>rank()</code> vs <code>dense_rank()</code> vs <code>row_number()</code>?</div>
+<div class="a">For counts 18, 11, 11, 10: <code>rank</code> → 1, 2, 2, 4; <code>dense_rank</code> → 1, 2, 2, 3; <code>row_number</code> → 1, 2, 3, 4 (ties broken arbitrarily). We use rank, so equal workloads get equal places — visible on the dashboard.</div></div>
+
+<div class="qa"><div class="q"><span class="num">B13</span>Why <code>count(a.appointment_id)</code> and not <code>count(*)</code> in Q6?</div>
+<div class="a">After a LEFT JOIN a doctor with no visits still has one row with NULLs. <code>count(*)</code> would count it as 1. <code>count(column)</code> ignores NULLs and gives 0.</div></div>
+
+<div class="qa"><div class="q"><span class="num">B14</span>What is <code>count(*) filter (where ...)</code>?</div>
+<div class="a">A conditional aggregate: several counts with different conditions in one pass over the table (completed, booked, cancelled), instead of three queries or <code>sum(case when ...)</code>.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L331">queries.py:331 month_stats</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">B15</span>Q3 returns one row per medicine. How do you show one card per visit?</div>
+<div class="a"><code>group_visits</code> walks the rows once (O(n)) and merges rows of the same visit into one dict with a list of medicines. It works because the query orders rows so that one visit's rows are next to each other. One query instead of one query per visit avoids the N+1 problem.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L88">queries.py:88</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">B16</span>What does <code>returning</code> give you?</div>
+<div class="a">The inserted or updated row back in the same statement: the new <code>appointment_id</code>, the new patient row for the index, or whether an <code>update</code> touched any row. In <code>cancel_visit</code>, 0 returned rows means "not your visit or not booked" — that is how R6 is enforced for cancellation.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L128">queries.py:128</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">B17</span>Which indexes exist in the database?</div>
+<div class="a">PostgreSQL creates a B-tree index for every PRIMARY KEY and UNIQUE constraint (emails, names, diagnosis.appointment_id, (diagnosis_id, medicine_id)). Plus our partial unique index <code>uq_doctor_slot</code>, which also speeds up "is this slot taken" lookups. PostgreSQL does not index foreign keys automatically; with more data we would add <code>appointment(patient_id)</code>.</div></div>
+
+<h3>Transactions, concurrency, security</h3>
+
+<div class="qa"><div class="q"><span class="num">B18</span>Where do you use transactions and why?</div>
+<div class="a">Completing a visit writes a diagnosis, several prescriptions and changes the status. They must all succeed or none (atomicity). <code>db.transaction()</code> runs them on one connection; the <code>with</code> block commits at the end or rolls back on any exception. The seed script also runs in one transaction.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/db.py#L26">db.py:26</a></span> <span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L244">queries.py:244 complete_visit</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">B19</span>What does <code>select ... for update</code> do there?</div>
+<div class="a">It locks the appointment row until the transaction ends. If the doctor clicks "complete" in two tabs, the second transaction waits, then sees status = completed and stops. Without the lock both could pass the status check; the unique index on diagnosis would still stop the second insert.</div></div>
+
+<div class="qa"><div class="q"><span class="num">B20</span>ACID — give an example of each in your project.</div>
+<div class="a"><b>Atomicity:</b> complete_visit all-or-nothing. <b>Consistency:</b> constraints and the trigger never let invalid data in (T1–T4, R2). <b>Isolation:</b> row lock with <code>for update</code>; default level READ COMMITTED. <b>Durability:</b> after commit PostgreSQL writes to the WAL, data survives a restart.</div></div>
+
+<div class="qa"><div class="q"><span class="num">B21</span>How do you prevent SQL injection?</div>
+<div class="a">Every value is a parameter (<code>%s</code> or <code>%(name)s</code>). psycopg sends the SQL text and the values separately, so input is never executed as SQL. We never build SQL with f-strings.</div></div>
+
+<div class="qa"><div class="q"><span class="num">B22</span>How are passwords stored?</div>
+<div class="a">Only a salted hash from <code>werkzeug.security.generate_password_hash</code> (scrypt/pbkdf2). On login <code>check_password_hash</code> hashes the input with the same salt and compares. A wrong email and a wrong password give the same message, so attackers cannot learn which emails exist.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/auth.py#L36">auth.py:36</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">B23</span>How is the database connection configured?</div>
+<div class="a"><code>DATABASE_URL</code> is in <code>.env</code> (not in git), loaded with python-dotenv. <code>get_conn()</code> opens a psycopg connection with <code>dict_row</code>, so rows come back as dictionaries. <code>query()</code> opens, executes, fetches if there is a result, and commits.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/db.py#L12">db.py:12</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">B24</span>How did you test the database?</div>
+<div class="a"><code>sql/tests_sql.sql</code>: T1 duplicate slot, T1b cancel then rebook, T2 unknown patient (FK), T3 second diagnosis, T4a days = 0, T4b same medicine twice, T4c stock −5, R2a/R2b/R2c working hours. All inside one transaction with <code>rollback</code> at the end and <code>ON_ERROR_ROLLBACK</code>, so the database is unchanged. T5 is in <code>tests/test_app.py</code>.</div></div>
+
+<div class="qa"><div class="q"><span class="num">B25</span>How does seeding work?</div>
+<div class="a"><code>scripts/init_db.py</code> runs <code>schema.sql</code>, then <code>seed.py</code>: Faker with a fixed seed (42), 3 staff, 6 departments, 15 doctors, 200 patients, 40 medicines, ~412 visits. Diagnoses match the department, medicines match the diagnosis, dosage matches the form. Demo visits are put on today's date for doctor1. <code>truncate ... restart identity cascade</code> resets ids.</div></div>
+
+<div class="pagebreak"></div>
+<h2>4. Application questions</h2>
+
+<div class="qa"><div class="q"><span class="num">A1</span>How is the application structured?</div>
+<div class="a">Flask with one blueprint per area: <code>auth</code>, <code>patient</code>, <code>booking</code>, <code>doctor</code>, <code>reception</code>, <code>admin</code>, <code>api</code>. SQL lives in <code>queries.py</code>, data structures in <code>ds/</code>, the in-memory indexes in <code>indexes.py</code>, role checks in <code>access.py</code>. Templates use Jinja2 inheritance from <code>base.html</code>.</div>
+<pre>browser → route (routes/*.py) → require_role() → indexes.* (memory) or queries.* (PostgreSQL)
+        → render_template() → HTML</pre></div>
+
+<div class="qa"><div class="q"><span class="num">A2</span>How do roles and R6 work?</div>
+<div class="a">On login we store <code>user_id</code> and <code>role</code> in Flask's session cookie, signed with <code>SECRET_KEY</code>, so the user cannot change them. <code>require_role(...)</code> returns the id or stops with 401/403. Ids always come from the session, never from the URL, and SQL filters by them.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/access.py#L4">access.py:4</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">A3</span>Why POST for cancel and redirect after every POST?</div>
+<div class="a">GET must not change data (a crawler or prefetch could open the link). After a POST we redirect (Post/Redirect/Get), so pressing F5 does not send the form again. JavaScript also locks a form after the first submit to stop double clicks.</div></div>
+
+<div class="qa"><div class="q"><span class="num">A4</span>How does autocomplete work end to end?</div>
+<div class="a">On each key press (debounced 100 ms) <code>visit.js</code> calls <code>/api/medicines?q=Am</code>. The route calls <code>indexes.search_medicines</code> → Trie <code>starts_with</code> → JSON. The script renders the list with the matched prefix in bold; choosing one adds a prescription row with a dosage suggested by the medicine form.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/api.py#L10">api.py:10</a></span></div>
+
+<div class="qa"><div class="q"><span class="num">A5</span>Proposal said Bootstrap 5.3. Why custom CSS?</div>
+<div class="a">We designed our own style (one stylesheet with CSS variables) to get a clean, consistent look; the layout is responsive like Bootstrap. It does not change the architecture: server-rendered Jinja2 pages.</div></div>
+
+<div class="qa"><div class="q"><span class="num">A6</span>Who can create accounts?</div>
+<div class="a">Patients can register themselves at <code>/register</code> (registered_by is NULL) or be registered by reception (registered_by = staff id). Doctors and staff are created by the hospital, so nobody can sign up as a doctor.</div></div>
+
+<div class="qa"><div class="q"><span class="num">A7</span>Which extra booking rules exist besides R1 and R2?</div>
+<div class="a">A patient cannot have two visits with the same doctor on the same day, or two visits at the same time with different doctors (<code>patient_conflict</code>). The booking page shows every slot: taken and past slots are grey and disabled, the patient's own visit is highlighted.</div>
+<span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/queries.py#L180">queries.py:180</a></span> <span class="where"><a href="https://github.com/yerkonty/hospital-management-system/blob/main/src/hms/routes/booking.py#L23">booking.py:23 slot_grid</a></span></div>
+
+<h2>5. If they open the code: file map</h2>
+<table>
+  <tr><th>File</th><th>What it does</th></tr>
+  <tr><td><code>sql/schema.sql</code></td><td>tables, constraints, R1 index, R2 trigger</td></tr>
+  <tr><td><code>sql/queries.sql</code></td><td>Q1–Q6 to run in psql</td></tr>
+  <tr><td><code>sql/tests_sql.sql</code></td><td>T1–T4 + R2, rolled back</td></tr>
+  <tr><td><code>scripts/init_db.py</code>, <code>seed.py</code></td><td>create schema, fill demo data</td></tr>
+  <tr><td><code>src/hms/db.py</code></td><td>connection, <code>query()</code>, <code>transaction()</code></td></tr>
+  <tr><td><code>src/hms/queries.py</code></td><td>every SQL statement of the app, grouped by role</td></tr>
+  <tr><td><code>src/hms/ds/*.py</code></td><td>HashTable, MinHeap, Trie</td></tr>
+  <tr><td><code>src/hms/indexes.py</code></td><td>builds and updates the in-memory structures</td></tr>
+  <tr><td><code>src/hms/access.py</code></td><td>role check, R6</td></tr>
+  <tr><td><code>src/hms/forms.py</code></td><td>patient form validation (shared)</td></tr>
+  <tr><td><code>src/hms/routes/*.py</code></td><td>pages and actions per role; <code>api.py</code> = JSON for autocomplete</td></tr>
+  <tr><td><code>src/hms/templates/</code>, <code>static/</code></td><td>HTML, CSS, small JS (confirm dialog, autocomplete, live search)</td></tr>
+  <tr><td><code>tests/test_ds.py</code>, <code>test_app.py</code></td><td>unit tests of structures; end-to-end T5, R6, slot rules, registration</td></tr>
+</table>
+
+<h2>6. Gaps vs. the proposal — say them first</h2>
+<div class="box warn">
+<p><b>CRUD for doctors and departments</b> (minimum feature 2, admin "manage departments, doctors") is not in the web UI yet; doctors and departments come from the seed. Patients can be created (reception, self-registration) but not edited or deleted from the UI.</p>
+<p><b>Deployment</b> to Oracle Cloud was planned as recommended, not done; the demo runs locally.</p>
+<p><b>Views</b> were mentioned in the stack table; we used a trigger and a partial index, no views.</p>
+<p><b>Stock</b> is not reduced when a medicine is prescribed: the schema has no quantity per prescription.</p>
+<p><b>Team table</b> in the proposal lists three members; the group has two.</p>
+</div>
+<p class="small muted">How to answer: name the gap, say why (time), and explain how you would do it in one sentence — e.g. "doctor CRUD is the same pattern as medicines: insert/update with returning, then update the users hash table".</p>
+
+<div class="pagebreak"></div>
+<h2>7. Сценарий защиты на 15 минут</h2>
+<p class="small muted">Слайды: <code>docs/HMS_Presentation.pdf</code>. Утром перед защитой: <code>python scripts/init_db.py</code>, затем <code>python -m hms</code>. Откройте вкладки заранее: сайт, VS Code с проектом, терминал с psql.</p>
+<table>
+  <tr><th style="width:60px">Время</th><th style="width:150px">Слайд</th><th>Что сказать (суть)</th></tr>
+  <tr><td>0:00</td><td>1 Title</td><td>Кто мы, проект сразу для двух курсов: БД и структуры данных.</td></tr>
+  <tr><td>0:30</td><td>2 Problem</td><td>Бумажные карты: потери, двойная запись, нечитаемые рецепты, нет контроля склада. Наше решение — одна нормализованная база.</td></tr>
+  <tr><td>1:15</td><td>3 What we built</td><td>4 роли, один вход. Коротко, что может каждая роль.</td></tr>
+  <tr><td>2:00</td><td>4 Architecture</td><td>PostgreSQL — источник правды; структуры — быстрый слой чтения в памяти; запись сначала в БД, потом в индекс.</td></tr>
+  <tr><td>2:45</td><td>5 Schema</td><td>8 таблиц; две связи M:N через appointment и prescription; 1:0..1 визит–диагноз.</td></tr>
+  <tr><td>3:30</td><td>6 Normalization</td><td>0NF → 1NF → 2NF → 3NF, пример транзитивной зависимости doctor → department → floor.</td></tr>
+  <tr><td>4:15</td><td>7 Rules</td><td>Правила в самой БД: partial unique index (R1), триггер (R2, почему не CHECK), unique/check (R3, R4).</td></tr>
+  <tr><td>5:15</td><td>8 Queries</td><td>Q1 generate_series, Q3 inner+left join, Q6 rank() и условие в ON.</td></tr>
+  <tr><td>6:15</td><td>9 Concurrency</td><td>Две защиты при записи, race condition; транзакция complete_visit + for update.</td></tr>
+  <tr><td>7:15</td><td>10 DS overview</td><td>Три структуры с нуля, каждая на живой странице.</td></tr>
+  <tr><td>7:45</td><td>11 HashTable</td><td>Хэш ×31, chaining, load factor 0.75, амортизированное O(1).</td></tr>
+  <tr><td>8:30</td><td>12 MinHeap</td><td>Массив, формулы индексов, push/pop O(log n), очередь врача.</td></tr>
+  <tr><td>9:15</td><td>13 Trie</td><td>Префиксное дерево, дети в нашей HashTable, O(L) не зависит от n.</td></tr>
+  <tr><td>10:00</td><td>14 Why</td><td>Почему не только SQL: like на каждую клавишу, order by на каждый запрос; честный trade-off по памяти.</td></tr>
+  <tr><td>10:30</td><td>15 Testing</td><td>T1–T5 + R2; можно запустить вживую.</td></tr>
+  <tr><td>11:00</td><td>16 Demo</td><td>Живое демо 3 минуты: запись → вторая вкладка (R1) → врач, «Am», complete → история → админ, сток −5.</td></tr>
+  <tr><td>14:00</td><td>17 Limitations</td><td>Сами называем пробелы и следующий шаг.</td></tr>
+  <tr><td>14:30</td><td>18 Thanks</td><td>«Можем открыть любой файл».</td></tr>
+</table>
+<div class="box"><b>Если просят открыть код</b> — держите открытыми: <code>sql/schema.sql</code>, <code>src/hms/queries.py</code>,
+<code>src/hms/ds/*.py</code>, <code>src/hms/indexes.py</code>, <code>src/hms/routes/booking.py</code>, <code>src/hms/routes/doctor.py</code>.
+В VS Code: Ctrl+P → имя файла, Ctrl+G → номер строки из этого PDF.</div>
+
+</body>
+</html>

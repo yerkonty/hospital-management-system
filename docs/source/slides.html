@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HMS: Defense Presentation</title>
+<style>
+@page { size: 1280px 720px; margin: 0; }
+:root {
+  --blue: #2f66d8; --blue-dark: #2457c2; --blue-soft: #eaf0fc;
+  --text: #111827; --muted: #6b7280; --line: #e3e6ec; --bg: #fafbfc;
+  --green: #15803d; --green-soft: #e8f5ec; --red: #b91c1c; --red-soft: #fdecec; --orange: #c2410c;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: "Segoe UI", system-ui, sans-serif; color: var(--text);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.slide {
+  width: 1280px; height: 720px; position: relative; overflow: hidden;
+  padding: 56px 72px 48px; background: var(--bg);
+  break-after: page; page-break-after: always;
+  border-left: 1px dashed rgba(17,24,39,.06); border-right: 1px dashed rgba(17,24,39,.06);
+}
+.slide:last-child { break-after: auto; page-break-after: auto; }
+.kicker { font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: var(--blue); font-weight: 600; margin-bottom: 10px; }
+h1 { font-size: 64px; font-weight: 300; letter-spacing: -.02em; line-height: 1.05; margin: 0 0 18px; }
+h2 { font-size: 40px; font-weight: 300; letter-spacing: -.02em; margin: 0 0 26px; }
+p { font-size: 20px; line-height: 1.45; margin: 0 0 14px; }
+.muted { color: var(--muted); }
+.footer { position: absolute; left: 72px; right: 72px; bottom: 22px; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; }
+.logo { width: 30px; height: 30px; border-radius: 8px; background: var(--blue); color: #fff; display: inline-grid; place-items: center; font-size: 20px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+.card h3 { margin: 0 0 8px; font-size: 21px; font-weight: 600; }
+.card p, .card li { font-size: 17px; }
+ul { margin: 0; padding-left: 22px; }
+li { font-size: 19px; line-height: 1.5; margin-bottom: 6px; }
+table { width: 100%; border-collapse: collapse; font-size: 17px; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+th { text-align: left; background: #f1f3f6; padding: 10px 14px; font-weight: 600; font-size: 15px; color: #374151; }
+td { padding: 10px 14px; border-top: 1px solid var(--line); vertical-align: top; }
+code, .mono { font-family: Consolas, monospace; font-size: .9em; }
+code { background: var(--blue-soft); color: var(--blue-dark); padding: 1px 6px; border-radius: 4px; }
+pre { font-family: Consolas, monospace; font-size: 15px; background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 14px 16px; margin: 0; line-height: 1.45; white-space: pre-wrap; }
+.pill { display: inline-block; font-size: 14px; padding: 3px 10px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); font-weight: 600; }
+.pill.green { background: var(--green-soft); color: var(--green); }
+.pill.red { background: var(--red-soft); color: var(--red); }
+.shot { border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 18px 40px rgba(17,24,39,.12); width: 100%; display: block; }
+.big { font-size: 26px; }
+.accent { color: var(--blue); }
+.title-slide { background: linear-gradient(135deg, #fafbfc 55%, var(--blue-soft)); }
+.flow { display: flex; align-items: center; gap: 14px; }
+.flow .box { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; font-size: 17px; text-align: center; min-width: 170px; }
+.flow .box b { display: block; font-size: 19px; margin-bottom: 4px; }
+.arrow { font-size: 28px; color: var(--muted); }
+.ok { color: var(--green); font-weight: 600; }
+.bad { color: var(--red); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<!-- 1 -->
+<section class="slide title-slide">
+  <div class="brand"><span class="logo">+</span>HMS</div>
+  <div style="margin-top: 120px">
+    <div class="kicker">Final project · Database Systems + Data Structures</div>
+    <h1>Hospital Management System</h1>
+    <p class="big muted">A PostgreSQL web app for appointments, diagnoses and prescriptions,<br>
+    with a hash table, a min-heap and a trie written from scratch.</p>
+  </div>
+  <div style="position:absolute; bottom: 70px; left: 72px; font-size: 20px;">
+    <b>Elbek Kurbanov</b> · 260773 &nbsp;&nbsp; <b>Yerkhan Nurulla</b> · 250385<br>
+    <span class="muted">CAU Tashkent · Fall 2026</span>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="slide">
+  <div class="kicker">Problem</div>
+  <h2>Paper cards and spreadsheets fail a clinic</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3 class="bad">Today</h3>
+      <ul>
+        <li>Records get lost, history is not available to the next doctor</li>
+        <li>Two patients booked for the same doctor and time</li>
+        <li>Handwritten prescriptions are hard to read</li>
+        <li>Nobody sees which medicines are running out</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3 class="ok">Our system</h3>
+      <ul>
+        <li>One normalized PostgreSQL database for all records</li>
+        <li>Double booking impossible: enforced by the database</li>
+        <li>Every visit stores a diagnosis and a typed prescription</li>
+        <li>Dashboard shows workload and low stock</li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer"><span>HMS · Hospital Management System</span><span>2</span></div>
+</section>
+
+<!-- 3 -->
+<section class="slide">
+  <div class="kicker">What we built</div>
+  <h2>4 roles, 13 pages, one login</h2>
+  <div class="grid2" style="grid-template-columns: 1fr 1.25fr; align-items: center;">
+    <table>
+      <tr><th>Role</th><th>Can do</th></tr>
+      <tr><td><b>Patient</b></td><td>create account, book / cancel, see history and prescriptions</td></tr>
+      <tr><td><b>Doctor</b></td><td>day queue, write diagnosis + prescription, own patients' cards</td></tr>
+      <tr><td><b>Reception</b></td><td>live patient search, register patients, book for them</td></tr>
+      <tr><td><b>Admin</b></td><td>dashboard (Q4, Q6, low stock), medicine stock</td></tr>
+    </table>
+    <img class="shot" src="img/login.png">
+  </div>
+  <div class="footer"><span>Flask · Jinja2 · PostgreSQL 16+ · psycopg 3</span><span>3</span></div>
+</section>
+
+<!-- 4 -->
+<section class="slide">
+  <div class="kicker">Architecture</div>
+  <h2>PostgreSQL is the source of truth, structures are a fast read layer</h2>
+  <div class="flow" style="margin: 20px 0 34px;">
+    <div class="box"><b>Browser</b>HTML + small JS</div>
+    <span class="arrow">→</span>
+    <div class="box"><b>Flask route</b>routes/*.py<br><span class="muted">require_role() · R6</span></div>
+    <span class="arrow">→</span>
+    <div style="display:flex; flex-direction: column; gap: 12px;">
+      <div class="box" style="border-color: var(--blue);"><b class="accent">indexes.py (memory)</b>HashTable · Trie · MinHeap</div>
+      <div class="box"><b>queries.py → PostgreSQL</b>parameterized SQL</div>
+    </div>
+  </div>
+  <div class="grid3">
+    <div class="card"><h3>Startup</h3><p>indexes are built once from <code>select</code> queries</p></div>
+    <div class="card"><h3>Reads</h3><p>login, search, autocomplete answered from memory, no round trip</p></div>
+    <div class="card"><h3>Writes</h3><p>database first, then the index is updated in the same request</p></div>
+  </div>
+  <div class="footer"><span>src/hms: app.py · routes/ · queries.py · indexes.py · ds/</span><span>4</span></div>
+</section>
+
+<!-- 5 -->
+<section class="slide">
+  <div class="kicker">Database design</div>
+  <h2>8 tables, two M:N relations</h2>
+  <svg width="1136" height="470" viewBox="0 0 1136 470" font-family="Segoe UI" font-size="15">
+    <defs>
+      <marker id="crow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#6b7280" stroke-width="1.5"/></marker>
+    </defs>
+    <g stroke="#9aa3b2" stroke-width="2" fill="none" marker-end="url(#crow)">
+      <line x1="230" y1="80" x2="300" y2="80"/>
+      <line x1="230" y1="330" x2="300" y2="330"/>
+      <line x1="530" y1="100" x2="580" y2="190"/>
+      <line x1="530" y1="330" x2="580" y2="250"/>
+      <line x1="810" y1="190" x2="860" y2="100"/>
+      <line x1="975" y1="150" x2="975" y2="285"/>
+      <line x1="810" y1="420" x2="860" y2="360"/>
+    </g>
+    <g font-size="13" fill="#6b7280">
+      <text x="246" y="70">1 : N</text><text x="246" y="320">1 : N</text>
+      <text x="532" y="140">1 : N</text><text x="532" y="300">1 : N</text>
+      <text x="812" y="140">1 : 0..1</text><text x="985" y="225">1 : N</text><text x="812" y="380">1 : N</text>
+    </g>
+    <g>
+      <rect x="0" y="40" width="230" height="100" rx="10" fill="#fff" stroke="#e3e6ec"/>
+      <text x="16" y="66" font-weight="600" fill="#2457c2">department</text>
+      <text x="16" y="92" fill="#111827">PK department_id</text><text x="16" y="116" fill="#6b7280">name UQ, floor, phone</text>
+
+      <rect x="300" y="30" width="230" height="130" rx="10" fill="#fff" stroke="#e3e6ec"/>
+      <text x="316" y="56" font-weight="600" fill="#2457c2">doctor</text>
+      <text x="316" y="82">PK doctor_id</text><text x="316" y="104">FK department_id</text>
+      <text x="316" y="126" fill="#6b7280">email UQ, work_start/end</text><text x="316" y="148" fill="#6b7280">CHECK end &gt; start</text>
+
+      <rect x="0" y="290" width="230" height="100" rx="10" fill="#fff" stroke="#e3e6ec"/>
+      <text x="16" y="316" font-weight="600" fill="#2457c2">staff</text>
+      <text x="16" y="342">PK staff_id</text><text x="16" y="366" fill="#6b7280">role CHECK admin/reception</text>
+
+      <rect x="300" y="270" width="230" height="130" rx="10" fill="#fff" stroke="#e3e6ec"/>
+      <text x="316" y="296" font-weight="600" fill="#2457c2">patient</text>
+      <text x="316" y="322">PK patient_id</text><text x="316" y="344">FK registered_by (null)</text>
+      <text x="316" y="366" fill="#6b7280">email UQ, birth_date CHECK</text><text x="316" y="388" fill="#6b7280">gender CHECK M/F</text>
+
+      <rect x="580" y="150" width="230" height="140" rx="10" fill="#eaf0fc" stroke="#2f66d8"/>
+      <text x="596" y="176" font-weight="600" fill="#2457c2">appointment</text>
+      <text x="596" y="202">PK appointment_id</text><text x="596" y="224">FK patient_id, doctor_id</text>
+      <text x="596" y="246" fill="#6b7280">date, time, status, reason</text><text x="596" y="270" fill="#2457c2">R1 index · R2 trigger</text>
+
+      <rect x="860" y="40" width="230" height="110" rx="10" fill="#fff" stroke="#e3e6ec"/>
+      <text x="876" y="66" font-weight="600" fill="#2457c2">diagnosis</text>
+      <text x="876" y="92">PK diagnosis_id</text><text x="876" y="114">FK appointment_id UQ (R3)</text>
+      <text x="876" y="136" fill="#6b7280">diagnosis_text, notes</text>
+
+      <rect x="860" y="285" width="230" height="120" rx="10" fill="#eaf0fc" stroke="#2f66d8"/>
+      <text x="876" y="311" font-weight="600" fill="#2457c2">prescription</text>
+      <text x="876" y="337">FK diagnosis_id, medicine_id</text><text x="876" y="359" fill="#6b7280">UQ(diagnosis, medicine) R4</text>
+      <text x="876" y="381" fill="#6b7280">duration_days CHECK &gt; 0</text>
+
+      <rect x="580" y="370" width="230" height="95" rx="10" fill="#fff" stroke="#e3e6ec"/>
+      <text x="596" y="396" font-weight="600" fill="#2457c2">medicine</text>
+      <text x="596" y="420">PK medicine_id, name UQ</text><text x="596" y="444" fill="#6b7280">stock_qty CHECK ≥ 0</text>
+    </g>
+  </svg>
+  <div class="footer"><span>sql/schema.sql · blue = link tables resolving M:N (R5)</span><span>5</span></div>
+</section>
+
+<!-- 6 -->
+<section class="slide">
+  <div class="kicker">Normalization</div>
+  <h2>From one paper card to 3NF</h2>
+  <table>
+    <tr><th style="width:130px">Step</th><th>Problem found</th><th style="width:360px">Result</th></tr>
+    <tr><td><b>0NF</b></td><td>one visit card: patient + doctor + department + diagnosis + several medicines (repeating group)</td><td>R(patient…, doctor…, dept…, visit…, {medicine…})</td></tr>
+    <tr><td><b>1NF</b></td><td>repeating group removed, atomic values</td><td>one row per visit–medicine</td></tr>
+    <tr><td><b>2NF</b></td><td>partial dependencies: patient_id → name, birth date · doctor_id → name, specialization · medicine_id → name, form, price · visit → diagnosis</td><td>PATIENT, DOCTOR, APPOINTMENT, DIAGNOSIS, MEDICINE, PRESCRIPTION</td></tr>
+    <tr><td><b>3NF</b></td><td>transitive dependency: doctor_id → department_id → department name, floor</td><td>DEPARTMENT split from DOCTOR; STAFF added</td></tr>
+  </table>
+  <p class="muted" style="margin-top: 22px;">Every non-key attribute depends on the key, the whole key and nothing but the key.</p>
+  <div class="footer"><span>Proposal, Table 2</span><span>6</span></div>
+</section>
+
+<!-- 7 -->
+<section class="slide">
+  <div class="kicker">Business rules</div>
+  <h2>Rules live in the database, not only in Python</h2>
+  <table>
+    <tr><th style="width:290px">Rule</th><th>Enforced by</th></tr>
+    <tr><td><b>R1</b> no double booking</td><td>partial unique index <code>uq_doctor_slot … where status &lt;&gt; 'cancelled'</code></td></tr>
+    <tr><td><b>R2</b> inside working hours</td><td>trigger <code>trg_working_hours</code> (PL/pgSQL) — CHECK cannot read another table</td></tr>
+    <tr><td><b>R3</b> one diagnosis per visit</td><td><code>diagnosis.appointment_id unique</code> → 1 : 0..1</td></tr>
+    <tr><td><b>R4</b> medicine once, days &gt; 0, stock ≥ 0</td><td><code>unique(diagnosis_id, medicine_id)</code>, <code>check (duration_days &gt; 0)</code>, <code>check (stock_qty &gt;= 0)</code></td></tr>
+    <tr><td><b>R5</b> M:N relations</td><td>link tables <code>appointment</code> and <code>prescription</code></td></tr>
+    <tr><td><b>R6</b> see only own records</td><td>id from the signed session + <code>where patient_id = %s</code> / <code>doctor_id = %s</code></td></tr>
+  </table>
+  <div class="footer"><span>sql/schema.sql · src/hms/access.py</span><span>7</span></div>
+</section>
+
+<!-- 8 -->
+<section class="slide">
+  <div class="kicker">Queries</div>
+  <h2>Q1–Q6 and the SQL techniques behind them</h2>
+  <table>
+    <tr><th style="width:60px"></th><th style="width:330px">Question</th><th>Technique</th><th style="width:170px">Page</th></tr>
+    <tr><td><b>Q1</b></td><td>free slots of a doctor on a day</td><td><code>generate_series</code>, lateral join, <code>not in</code> subquery</td><td>booking</td></tr>
+    <tr><td><b>Q2</b></td><td>doctor's schedule for a day</td><td>inner join, <code>order by</code></td><td>doctor queue</td></tr>
+    <tr><td><b>Q3</b></td><td>patient's full history</td><td>inner join + <b>left join</b> prescription, medicine</td><td>history, card</td></tr>
+    <tr><td><b>Q4</b></td><td>visits per department per month</td><td><code>group by</code>, <code>count</code>, <code>to_char</code></td><td>dashboard</td></tr>
+    <tr><td><b>Q5</b></td><td>low-stock medicines</td><td>filter + <code>order by</code> (same result as our heap)</td><td>dashboard</td></tr>
+    <tr><td><b>Q6</b></td><td>doctor workload ranking</td><td>left join, condition in <code>on</code>, <code>rank() over</code></td><td>dashboard</td></tr>
+  </table>
+  <p class="muted" style="margin-top: 18px;">Also: <code>count(*) filter (where …)</code>, <code>date_trunc</code>, <code>insert/update … returning</code>, <code>select … for update</code>, all values as <code>%s</code> parameters (no SQL injection).</p>
+  <div class="footer"><span>src/hms/queries.py · sql/queries.sql</span><span>8</span></div>
+</section>
+
+<!-- 9 -->
+<section class="slide">
+  <div class="kicker">Concurrency and transactions</div>
+  <h2>Two patients press "book" at the same second</h2>
+  <div class="grid2">
+    <div>
+      <div class="card" style="margin-bottom: 16px;">
+        <h3>1st guard · Python</h3>
+        <p>slot must still be in Q1, inside working hours, no conflict for the patient → friendly message</p>
+      </div>
+      <div class="card" style="border-color: var(--blue);">
+        <h3 class="accent">2nd guard · database</h3>
+        <p>both requests passed the check → the unique index lets only one <code>insert</code> through, the other gets <code>UniqueViolation</code></p>
+      </div>
+    </div>
+    <div>
+      <pre>with transaction() as cur:          # all or nothing
+    select status ... for update    # lock the visit row
+    insert into diagnosis ...
+    insert into prescription ...    # one per medicine
+    update appointment set status = 'completed'</pre>
+      <p style="margin-top: 16px;"><b>Atomicity:</b> a failed prescription rolls back the diagnosis.<br><b>Isolation:</b> row lock stops completing a visit twice.</p>
+    </div>
+  </div>
+  <div class="footer"><span>routes/booking.py · queries.complete_visit · db.transaction</span><span>9</span></div>
+</section>
+
+<!-- 10 -->
+<section class="slide">
+  <div class="kicker">Data structures</div>
+  <h2>Three structures, written from scratch, each on a real page</h2>
+  <div class="grid3">
+    <div class="card"><span class="pill">HashTable</span><h3 style="margin-top: 12px;">O(1) lookup by key</h3>
+      <ul><li>login by email</li><li>patients, medicines by id</li><li>duplicate checks</li><li>children of every trie node</li></ul></div>
+    <div class="card"><span class="pill">MinHeap</span><h3 style="margin-top: 12px;">next smallest in O(1)</h3>
+      <ul><li>doctor's queue by time</li><li>"Next patient" card</li><li>5 lowest stocks on the dashboard</li></ul></div>
+    <div class="card"><span class="pill">Trie</span><h3 style="margin-top: 12px;">prefix search in O(L)</h3>
+      <ul><li>medicine autocomplete</li><li>live patient search (first or last name)</li></ul></div>
+  </div>
+  <p class="muted" style="margin-top: 22px;">No <code>dict</code> or <code>heapq</code> inside the structures · unit tests in <code>tests/test_ds.py</code></p>
+  <div class="footer"><span>src/hms/ds/ · src/hms/indexes.py</span><span>10</span></div>
+</section>
+
+<!-- 11 -->
+<section class="slide">
+  <div class="kicker">Hash table</div>
+  <h2>Separate chaining, resize at load factor 0.75</h2>
+  <div class="grid2">
+    <svg width="540" height="360" viewBox="0 0 540 360" font-family="Consolas" font-size="14">
+      <g fill="#fff" stroke="#e3e6ec">
+        <rect x="0" y="0" width="60" height="40" rx="6"/><rect x="0" y="45" width="60" height="40" rx="6"/>
+        <rect x="0" y="90" width="60" height="40" rx="6"/><rect x="0" y="135" width="60" height="40" rx="6"/>
+        <rect x="0" y="180" width="60" height="40" rx="6"/><rect x="0" y="225" width="60" height="40" rx="6"/>
+        <rect x="0" y="270" width="60" height="40" rx="6"/><rect x="0" y="315" width="60" height="40" rx="6"/>
+      </g>
+      <g fill="#6b7280"><text x="22" y="25">0</text><text x="22" y="70">1</text><text x="22" y="115">2</text><text x="22" y="160">3</text><text x="22" y="205">4</text><text x="22" y="250">5</text><text x="22" y="295">6</text><text x="22" y="340">7</text></g>
+      <g stroke="#9aa3b2" stroke-width="2"><line x1="60" y1="65" x2="90" y2="65"/><line x1="60" y1="155" x2="90" y2="155"/><line x1="290" y1="155" x2="320" y2="155"/><line x1="60" y1="290" x2="90" y2="290"/></g>
+      <g fill="#eaf0fc" stroke="#2f66d8"><rect x="90" y="48" width="200" height="34" rx="6"/><rect x="90" y="138" width="200" height="34" rx="6"/><rect x="320" y="138" width="210" height="34" rx="6"/><rect x="90" y="273" width="200" height="34" rx="6"/></g>
+      <g fill="#111827"><text x="100" y="70">admin@hospital.uz</text><text x="100" y="160">doctor1@hospital.uz</text><text x="330" y="160">patient7@mail.uz</text><text x="100" y="295">patient1@mail.uz</text></g>
+      <text x="320" y="200" fill="#c2410c" font-family="Segoe UI">collision → same bucket</text>
+    </svg>
+    <div>
+      <pre>def _hash(self, key):
+    h = 0
+    for ch in str(key):
+        h = h * 31 + ord(ch)
+    return h % self.capacity</pre>
+      <table style="margin-top: 16px;">
+        <tr><th>Operation</th><th>Average</th><th>Worst</th></tr>
+        <tr><td>put / get / remove</td><td class="ok">O(1)</td><td>O(n)</td></tr>
+        <tr><td>resize (×2, rehash)</td><td colspan="2">O(n), rare → amortized O(1)</td></tr>
+      </table>
+    </div>
+  </div>
+  <div class="footer"><span>src/hms/ds/hash_table.py</span><span>11</span></div>
+</section>
+
+<!-- 12 -->
+<section class="slide">
+  <div class="kicker">Min-heap</div>
+  <h2>The doctor's queue: smallest time always at the root</h2>
+  <div class="grid2" style="grid-template-columns: 1fr 1.15fr; align-items: start;">
+    <div>
+      <svg width="500" height="250" viewBox="0 0 500 250" font-family="Segoe UI" font-size="16">
+        <g stroke="#9aa3b2" stroke-width="2"><line x1="250" y1="40" x2="130" y2="115"/><line x1="250" y1="40" x2="370" y2="115"/><line x1="130" y1="115" x2="70" y2="195"/><line x1="130" y1="115" x2="190" y2="195"/><line x1="370" y1="115" x2="310" y2="195"/></g>
+        <g fill="#fff" stroke="#e3e6ec"><rect x="85" y="95" width="90" height="38" rx="8"/><rect x="325" y="95" width="90" height="38" rx="8"/><rect x="25" y="176" width="90" height="38" rx="8"/><rect x="145" y="176" width="90" height="38" rx="8"/><rect x="265" y="176" width="90" height="38" rx="8"/></g>
+        <rect x="205" y="20" width="90" height="38" rx="8" fill="#2f66d8"/>
+        <text x="228" y="45" fill="#fff" font-weight="600">11:30</text>
+        <g fill="#111827"><text x="108" y="120">12:30</text><text x="348" y="120">13:30</text><text x="48" y="201">14:30</text><text x="168" y="201">15:30</text><text x="288" y="201">16:30</text></g>
+      </svg>
+      <p class="mono" style="font-size: 16px; margin-top: 6px;">array: [11:30, 12:30, 13:30, 14:30, 15:30, 16:30]<br>parent (i−1)//2 · children 2i+1, 2i+2</p>
+      <table style="margin-top: 10px;">
+        <tr><th>push</th><th>pop</th><th>peek</th><th>build n</th></tr>
+        <tr><td>O(log n)</td><td>O(log n)</td><td class="ok">O(1)</td><td>O(n log n)</td></tr>
+      </table>
+    </div>
+    <img class="shot" src="img/doctor.png">
+  </div>
+  <div class="footer"><span>src/hms/ds/min_heap.py · routes/doctor.py · routes/admin.py (lowest stock)</span><span>12</span></div>
+</section>
+
+<!-- 13 -->
+<section class="slide">
+  <div class="kicker">Trie</div>
+  <h2>Prefix search: cost depends on the prefix, not on the data size</h2>
+  <div class="grid2" style="grid-template-columns: 1fr 1.15fr; align-items: start;">
+    <div>
+      <svg width="500" height="270" viewBox="0 0 500 270" font-family="Segoe UI" font-size="16">
+        <g stroke="#9aa3b2" stroke-width="2"><line x1="250" y1="38" x2="140" y2="88"/><line x1="250" y1="38" x2="360" y2="88"/><line x1="140" y1="108" x2="140" y2="150"/><line x1="140" y1="170" x2="60" y2="220"/><line x1="140" y1="170" x2="140" y2="220"/><line x1="140" y1="170" x2="225" y2="220"/><line x1="360" y1="108" x2="360" y2="150"/><line x1="360" y1="170" x2="300" y2="220"/><line x1="360" y1="170" x2="420" y2="220"/></g>
+        <circle cx="250" cy="26" r="16" fill="#fff" stroke="#e3e6ec"/><text x="241" y="31" fill="#6b7280">●</text>
+        <g fill="#2f66d8"><circle cx="140" cy="98" r="17"/><circle cx="140" cy="160" r="17"/></g>
+        <g fill="#fff" font-weight="600"><text x="134" y="104">a</text><text x="131" y="166">m</text></g>
+        <g fill="#fff" stroke="#e3e6ec"><circle cx="360" cy="98" r="17"/><circle cx="360" cy="160" r="17"/></g>
+        <g fill="#111827"><text x="354" y="104">p</text><text x="354" y="166">a</text></g>
+        <g font-size="14" fill="#2457c2"><text x="20" y="240">…broxol</text><text x="110" y="240">…lodipine</text><text x="200" y="240">…oxicillin</text></g>
+        <g font-size="14" fill="#6b7280"><text x="262" y="240">…racetamol</text><text x="385" y="240">…ntoprazole</text></g>
+      </svg>
+      <p style="font-size: 17px;">children of each node are stored in <b>our HashTable</b> → any character, O(1) per step</p>
+      <table style="margin-top: 8px;">
+        <tr><th>insert</th><th>find prefix</th><th>starts_with</th></tr>
+        <tr><td>O(L)</td><td>O(L)</td><td>O(L + S)</td></tr>
+      </table>
+    </div>
+    <img class="shot" src="img/reception.png">
+  </div>
+  <div class="footer"><span>src/hms/ds/trie.py · /api/medicines · /api/patients</span><span>13</span></div>
+</section>
+
+<!-- 14 -->
+<section class="slide">
+  <div class="kicker">Why these structures</div>
+  <h2>Each choice answers a "why not just SQL?" question</h2>
+  <table>
+    <tr><th style="width:240px">Use</th><th>Instead of</th><th>Why the structure</th></tr>
+    <tr><td>Trie autocomplete</td><td><code>like 'para%'</code> per key press</td><td>no network round trip per key, O(L) independent of n; cost: memory</td></tr>
+    <tr><td>Min-heap queue</td><td><code>order by</code> on every request</td><td>next item in O(1), insert a late booking in O(log n), top-k without full sort</td></tr>
+    <tr><td>Hash table login</td><td>3 queries (staff, doctor, patient)</td><td>one O(1) lookup in a merged index of all users</td></tr>
+    <tr><td>Hash table checks</td><td>nested loops</td><td>duplicate medicines, "my patients" filter in O(n) instead of O(n²)</td></tr>
+  </table>
+  <p class="muted" style="margin-top: 20px;">Honest trade-off: indexes live in one process' memory; every write updates database first, then the index.</p>
+  <div class="footer"><span>Verified: heap top-5 equals Q5 (tests/test_app.py)</span><span>14</span></div>
+</section>
+
+<!-- 15 -->
+<section class="slide">
+  <div class="kicker">Testing</div>
+  <h2>Every rule from the proposal has a test</h2>
+  <div class="grid2">
+    <table>
+      <tr><th>Test</th><th>Expected</th><th></th></tr>
+      <tr><td>T1 same slot twice</td><td>unique violation</td><td class="ok">✓</td></tr>
+      <tr><td>T1b cancel, rebook</td><td>success</td><td class="ok">✓</td></tr>
+      <tr><td>T2 patient 999999</td><td>foreign key violation</td><td class="ok">✓</td></tr>
+      <tr><td>T3 second diagnosis</td><td>unique violation</td><td class="ok">✓</td></tr>
+      <tr><td>T4 days = 0, stock −5, same medicine</td><td>check / unique</td><td class="ok">✓</td></tr>
+      <tr><td>R2 07:00 / 17:00</td><td>trigger error</td><td class="ok">✓</td></tr>
+      <tr><td>T5 book → complete → history</td><td>visible in Q3</td><td class="ok">✓</td></tr>
+    </table>
+    <div>
+      <pre>$ python tests/test_ds.py
+HashTable: all tests passed
+MinHeap: all tests passed
+Trie: all tests passed
+
+$ python tests/test_app.py
+Roles and R6: all tests passed
+T5 (book -> complete -> ...): passed
+Slot grid and one visit per day: passed
+Self-registration: passed
+MinHeap low stock = Q5: passed</pre>
+      <p class="muted" style="margin-top: 12px; font-size: 17px;"><code>sql/tests_sql.sql</code> runs inside one transaction and rolls back</p>
+    </div>
+  </div>
+  <div class="footer"><span>sql/tests_sql.sql · tests/</span><span>15</span></div>
+</section>
+
+<!-- 16 -->
+<section class="slide">
+  <div class="kicker">Live demo</div>
+  <h2>Patient → doctor → reception → admin</h2>
+  <div class="grid2" style="grid-template-columns: 1fr 1.2fr; align-items: start;">
+    <ol style="padding-left: 24px;">
+      <li>Patient books a slot (Q1 grid)</li>
+      <li>Same slot in a second tab → refused (R1)</li>
+      <li>Doctor: next patient (heap), diagnosis + "Am" autocomplete (trie), complete (transaction)</li>
+      <li>Patient sees it in history (Q3)</li>
+      <li>Reception: live search, duplicate email (hash table)</li>
+      <li>Admin: Q4, Q6, low stock (heap), stock −5 → CHECK</li>
+    </ol>
+    <img class="shot" src="img/booking.png">
+  </div>
+  <div class="footer"><span>python -m hms · http://127.0.0.1:5000 · password123</span><span>16</span></div>
+</section>
+
+<!-- 17 -->
+<section class="slide">
+  <div class="kicker">Limitations and next steps</div>
+  <h2>What we would do next</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>Known limitations</h3>
+      <ul>
+        <li>Doctor and department management only through SQL / seed</li>
+        <li>In-memory indexes are per process</li>
+        <li>Stock is not reduced by prescriptions (no quantity in the schema)</li>
+        <li>Runs locally, cloud deployment not done</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Next steps</h3>
+      <ul>
+        <li>Admin CRUD for doctors and departments</li>
+        <li>Deploy: Gunicorn + Nginx + HTTPS (Oracle Cloud)</li>
+        <li>Reminders by e-mail/SMS, PDF reports</li>
+        <li><code>heapify</code> in O(n), priority by urgency</li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer"><span>HMS · Hospital Management System</span><span>17</span></div>
+</section>
+
+<!-- 18 -->
+<section class="slide title-slide">
+  <div class="brand"><span class="logo">+</span>HMS</div>
+  <div style="margin-top: 150px">
+    <h1>Thank you</h1>
+    <p class="big muted">Questions? We can open any file.</p>
+    <p style="margin-top: 30px;" class="mono">github.com/yerkonty/hospital-management-system</p>
+  </div>
+</section>
+
+</body>
+</html>

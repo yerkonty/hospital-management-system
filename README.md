@@ -42,7 +42,18 @@ src/hms/
 tests/
   test_ds.py        unit tests of the three data structures
   test_app.py       end-to-end test T5 and role checks
-docs/DEFENSE.md     where each requirement lives + questions for the defense
+docs/
+  HMS_Presentation.pdf          18 slides for the 15-minute defense
+  HMS_Project_Report.pdf        5-page project report, requirements coverage
+  HMS_Questions_and_Answers.pdf complexity tables, ~60 Q&A with links to code lines, speaker script
+  DEFENSE.md                    short markdown cheat sheet
+  source/                       HTML sources of the PDFs and screenshots
+```
+
+To rebuild a PDF after editing its HTML source (Windows, Edge):
+
+```powershell
+& "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless=new --no-pdf-header-footer --print-to-pdf="docs\HMS_Presentation.pdf" "file:///$((Resolve-Path docs\source\slides.html) -replace '\\','/')"
 ```
 
 ## Setup
