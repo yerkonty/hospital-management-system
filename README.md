@@ -84,6 +84,20 @@ of a demo, then restart the app, because the in-memory indexes are built at star
 | Pharmacist | pharmacist1@hospital.uz |
 | Patient (has history and upcoming visits) | patient1@mail.uz |
 
+## Deploy (Render + Neon, free)
+
+1. Create a database on [Neon](https://neon.tech) and copy its connection string.
+2. Load the schema and seed into it from your machine:
+   ```powershell
+   $env:DATABASE_URL = "<neon connection string>"; $env:PGTZ = "Asia/Tashkent"
+   venv\Scripts\python.exe scripts\init_db.py
+   ```
+3. On [Render](https://render.com) choose New → Blueprint, pick this repository and paste the
+   same connection string into `DATABASE_URL`. `render.yaml` sets everything else.
+
+The app runs as one gunicorn worker because the in-memory indexes (HashTable, Trie, MinHeap)
+belong to a single long-lived process. `TZ` and `PGTZ` keep "today" in Tashkent time.
+
 ## Tests
 
 ```powershell

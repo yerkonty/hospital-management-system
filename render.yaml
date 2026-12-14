@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: hms
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # one worker: the HashTable, Trie and MinHeap indexes live in this process's memory
+    startCommand: gunicorn hms.app:app --workers 1 --threads 4 --bind 0.0.0.0:$PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.7
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: TZ
+        value: Asia/Tashkent
+      - key: PGTZ
+        value: Asia/Tashkent
