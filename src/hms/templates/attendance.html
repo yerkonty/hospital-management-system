@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Attendance{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Attendance</h1>
+    <p class="subtitle">Your last 14 days. One check-in per day.</p>
+  </div>
+  {% if not today %}
+  <form method="post" action="{{ url_for('staff.check_in') }}"><button class="btn" type="submit">Check in</button></form>
+  {% elif not today.check_out %}
+  <form method="post" action="{{ url_for('staff.check_out') }}"><button class="btn" type="submit">Check out</button></form>
+  {% else %}
+  <span class="pill pill-green">Done for today</span>
+  {% endif %}
+</div>
+
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Date</th><th>Check in</th><th>Check out</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.work_date.strftime('%d.%m.%Y') }}</td>
+        <td>{{ r.check_in.strftime('%H:%M') }}</td>
+        <td>{% if r.check_out %}{{ r.check_out.strftime('%H:%M') }}{% else %}<span class="pill pill-orange">On shift</span>{% endif %}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="3" class="empty">No attendance yet</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

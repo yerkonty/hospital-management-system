@@ -1,4 +1,4 @@
--- constraint tests T1-T4, R2, R7, R8, R12, R18 and R20, plus the new roles and supply stock check.
+-- constraint tests T1-T4, R2, R7, R8, R12, R17, R18 and R20, plus the new roles and supply stock check.
 -- run: psql -U postgres -d hospital -P pager=off -f sql/tests_sql.sql
 -- every test that should fail prints an error, the rest print insert/update.
 -- everything runs inside one transaction that is rolled back at the end,
@@ -115,6 +115,22 @@ values ('Test Nurse', 'test.nurse@hospital.uz', 'nurse', 'x'),
 \echo '===== roles: janitor (expect check violation) ====='
 insert into staff (full_name, email, role, password_hash)
 values ('Test Janitor', 'test.janitor@hospital.uz', 'janitor', 'x');
+
+insert into staff (full_name, email, role, password_hash)
+values ('Test Attendee', 'test.attendee@hospital.uz', 'nurse', 'x')
+returning staff_id as attendee_id \gset
+
+\echo '===== R17a: first check-in of the day (expect success) ====='
+insert into attendance (staff_id) values (:attendee_id);
+
+\echo '===== R17b: second check-in the same day (expect unique violation) ====='
+insert into attendance (staff_id) values (:attendee_id);
+
+\echo '===== R17c: check-out before check-in (expect check violation) ====='
+update attendance set check_out = check_in - interval '1 hour' where staff_id = :attendee_id;
+
+\echo '===== R17d: check-out after check-in (expect success) ====='
+update attendance set check_out = check_in + interval '8 hours' where staff_id = :attendee_id;
 
 \echo '===== supply: stock_qty = -1 (expect check violation) ====='
 insert into supply (name, unit, stock_qty) values ('Test supply', 'box', -1);

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Staff{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Staff</h1>
+    <p class="subtitle">{{ staff | length }} staff members · attendance for {{ day.strftime('%d.%m.%Y') }}</p>
+  </div>
+  <div>
+    <a class="btn btn-outline" href="{{ url_for('staff.my_attendance') }}">My attendance</a>
+    <button class="btn" type="button" onclick="document.getElementById('add-dialog').showModal()">+ Add staff</button>
+  </div>
+</div>
+
+<form class="search-bar" method="get">
+  <input class="input input-small" type="date" name="day" value="{{ day.isoformat() }}" onchange="this.form.submit()">
+  {% if day != today %}<a class="btn btn-outline" href="{{ url_for('staff.index') }}">Today</a>{% endif %}
+</form>
+
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Hired</th><th>Check in</th><th>Check out</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+      {% for s in staff %}
+      <tr>
+        <td>{{ s.full_name }}<div class="muted small">{{ s.email }}</div></td>
+        <td>
+          {% if s.staff_id == session['user_id'] %}
+          <span class="pill">{{ s.role | capitalize }}</span>
+          {% else %}
+          <form method="post" action="{{ url_for('staff.set_role', staff_id=s.staff_id) }}">
+            <select class="input input-small" name="role" onchange="this.form.submit()">
+              {% for r in roles %}<option value="{{ r }}" {{ 'selected' if r == s.role }}>{{ r | capitalize }}</option>{% endfor %}
+            </select>
+          </form>
+          {% endif %}
+        </td>
+        <td class="muted">{{ s.phone or '—' }}</td>
+        <td class="muted">{{ s.hired_on.strftime('%d.%m.%Y') }}</td>
+        <td>{% if s.check_in %}{{ s.check_in.strftime('%H:%M') }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>{% if s.check_out %}{{ s.check_out.strftime('%H:%M') }}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td><span class="pill {{ 'pill-green' if s.is_active else 'pill-red' }}">{{ 'Active' if s.is_active else 'Inactive' }}</span></td>
+        <td class="right">
+          {% if s.staff_id != session['user_id'] %}
+          {% if s.is_active %}
+          <form method="post" action="{{ url_for('staff.set_active', staff_id=s.staff_id) }}"
+                data-confirm-title="Deactivate {{ s.full_name }}?"
+                data-confirm="{{ s.full_name }} will be signed out on their next click and cannot sign in until reactivated."
+                data-confirm-ok="Yes, deactivate"
+                data-confirm-cancel="No, keep active">
+            <input type="hidden" name="active" value="0">
+            <button class="link-btn" type="submit">Deactivate</button>
+          </form>
+          {% else %}
+          <form method="post" action="{{ url_for('staff.set_active', staff_id=s.staff_id) }}">
+            <input type="hidden" name="active" value="1">
+            <button class="btn btn-outline btn-small" type="submit">Activate</button>
+          </form>
+          {% endif %}
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="empty">No staff yet</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<dialog id="add-dialog" class="modal">
+  <form method="post" action="{{ url_for('staff.new') }}">
+    <h2>Add staff member</h2>
+    <div class="field"><label for="full_name">Full name</label><input class="input" id="full_name" name="full_name" required maxlength="100"></div>
+    <div class="grid grid-2-equal">
+      <div class="field"><label for="email">Email</label><input class="input" id="email" name="email" type="email" required maxlength="100"></div>
+      <div class="field"><label for="phone">Phone</label><input class="input" id="phone" name="phone" maxlength="20"></div>
+    </div>
+    <div class="grid grid-2-equal">
+      <div class="field">
+        <label for="role">Role</label>
+        <select class="input" id="role" name="role">
+          {% for r in roles %}<option value="{{ r }}">{{ r | capitalize }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field"><label for="password">Password</label><input class="input" id="password" name="password" type="password" required minlength="6"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn" type="submit">Add</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

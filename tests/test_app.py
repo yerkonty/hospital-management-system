@@ -510,6 +510,109 @@ def test_departments_and_rooms():
             query("delete from department where department_id = %s", (department_id,))
 
 
+def test_attendance():
+    nurse = sign_in("nurse1@hospital.uz")
+    staff_id = query("select staff_id from staff where email = 'nurse1@hospital.uz'")[0]["staff_id"]
+    today_row = "select check_out from attendance where staff_id = %s and work_date = current_date"
+    query("delete from attendance where staff_id = %s and work_date = current_date", (staff_id,))
+    try:
+        assert sign_in("doctor1@hospital.uz").get("/staff/attendance").status_code == 403
+        page = nurse.get("/staff/attendance")
+        assert page.status_code == 200 and "Check in" in page.get_data(as_text=True)
+
+        nurse.post("/staff/attendance/check-in")
+        page = nurse.post("/staff/attendance/check-in", follow_redirects=True)
+        assert "already" in page.get_data(as_text=True)
+        rows = query(today_row, (staff_id,))
+        assert len(rows) == 1 and rows[0]["check_out"] is None
+
+        nurse.post("/staff/attendance/check-out")
+        first = query(today_row, (staff_id,))[0]["check_out"]
+        assert first is not None
+        nurse.post("/staff/attendance/check-out")
+        assert query(today_row, (staff_id,))[0]["check_out"] == first, "a second check-out must change nothing"
+
+        page = sign_in("admin@hospital.uz").get("/staff/").get_data(as_text=True)
+        assert "Nodira Yusupova" in page
+        print("Attendance: all tests passed")
+    finally:
+        query("delete from attendance where staff_id = %s and work_date = current_date", (staff_id,))
+
+
+def test_admin_adds_staff():
+    from hms import indexes
+
+    email = "test.newstaff@hospital.uz"
+    admin = sign_in("admin@hospital.uz")
+    form = {"full_name": "Test Newstaff", "email": email, "role": "nurse", "phone": "123",
+            "password": "password123"}
+    try:
+        assert sign_in("nurse1@hospital.uz").get("/staff/").status_code == 403
+        assert sign_in("nurse1@hospital.uz").post("/staff/new", data=form).status_code == 403
+        page = admin.post("/staff/new", data={**form, "role": "janitor"}, follow_redirects=True)
+        assert "Choose a role" in page.get_data(as_text=True)
+        page = admin.post("/staff/new", data={**form, "email": "nurse1@hospital.uz"}, follow_redirects=True)
+        assert "already registered" in page.get_data(as_text=True)
+        assert not query("select 1 from staff where email = %s", (email,))
+
+        assert admin.post("/staff/new", data=form).status_code == 302
+        assert query("select role from staff where email = %s", (email,))[0]["role"] == "nurse"
+        assert sign_in(email).get("/staff/attendance").status_code == 200, "a new staff member signs in at once"
+        page = admin.post("/staff/new", data=form, follow_redirects=True)
+        assert "already registered" in page.get_data(as_text=True)
+        assert query("select count(*) as n from staff where email = %s", (email,))[0]["n"] == 1
+        print("Admin adds staff: all tests passed")
+    finally:
+        for row in query("select staff_id from staff where email = %s", (email,)):
+            query("delete from notification where staff_id = %s", (row["staff_id"],))
+            query("delete from attendance where staff_id = %s", (row["staff_id"],))
+        query("delete from staff where email = %s", (email,))
+        indexes.users.remove(email)
+
+
+def test_deactivate_and_role_change():
+    from hms import indexes
+
+    admin = sign_in("admin@hospital.uz")
+    nurse_id = query("select staff_id from staff where email = 'nurse1@hospital.uz'")[0]["staff_id"]
+    pharmacist_id = query("select staff_id from staff where email = 'pharmacist1@hospital.uz'")[0]["staff_id"]
+    admin_id = query("select staff_id from staff where email = 'admin@hospital.uz'")[0]["staff_id"]
+    try:
+        nurse = sign_in("nurse1@hospital.uz")
+        assert nurse.get("/staff/attendance").status_code == 200
+        admin.post(f"/staff/{nurse_id}/active", data={"active": "0"})
+        assert nurse.get("/staff/attendance").status_code == 302, "a deactivated user is signed out on the next click"
+        refused = app.test_client().post("/login", data={"email": "nurse1@hospital.uz", "password": "password123"})
+        assert refused.status_code == 200, "a deactivated user cannot sign in"
+        assert query("select is_active from staff where staff_id = %s", (nurse_id,))[0]["is_active"] is False
+        admin.post(f"/staff/{nurse_id}/active", data={"active": "1"})
+        assert sign_in("nurse1@hospital.uz").get("/staff/attendance").status_code == 200
+
+        pharmacist = sign_in("pharmacist1@hospital.uz")
+        assert pharmacist.get("/staff/attendance").status_code == 200
+        admin.post(f"/staff/{pharmacist_id}/role", data={"role": "nurse"})
+        assert query("select role from staff where staff_id = %s", (pharmacist_id,))[0]["role"] == "nurse"
+        assert pharmacist.get("/staff/attendance").status_code == 302, "an old role cookie no longer works"
+        page = sign_in("pharmacist1@hospital.uz").get("/notifications/").get_data(as_text=True)
+        assert "Nurse" in page and "Your role is now Nurse" in page
+
+        admin.post(f"/staff/{admin_id}/role", data={"role": "nurse"})
+        admin.post(f"/staff/{admin_id}/active", data={"active": "0"})
+        row = query("select role, is_active from staff where staff_id = %s", (admin_id,))[0]
+        assert row == {"role": "admin", "is_active": True}, "an admin cannot lock themselves out"
+        assert admin.get("/staff/").status_code == 200
+
+        actions = [r["action"] for r in query("select action from audit_log order by audit_id desc limit 20")]
+        assert "staff_deactivated" in actions and "role_changed" in actions
+        print("Deactivate and role change: all tests passed")
+    finally:
+        query("update staff set is_active = true where staff_id = %s", (nurse_id,))
+        query("update staff set role = 'pharmacist' where staff_id = %s", (pharmacist_id,))
+        query("delete from notification where staff_id = %s and kind = 'account'", (pharmacist_id,))
+        indexes.users.get("nurse1@hospital.uz")["is_active"] = True
+        indexes.users.get("pharmacist1@hospital.uz")["role"] = "pharmacist"
+
+
 if __name__ == "__main__":
     test_roles_and_r6()
     test_t5_full_visit()
@@ -525,3 +628,6 @@ if __name__ == "__main__":
     test_booking_notifies_doctor()
     test_admin_manages_doctors()
     test_departments_and_rooms()
+    test_attendance()
+    test_admin_adds_staff()
+    test_deactivate_and_role_change()

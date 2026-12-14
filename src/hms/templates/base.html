@@ -17,10 +17,10 @@
     {% set menus = {
       'patient': [('patient.home', 'Dashboard'), ('booking.book', 'Book a visit'), ('patient.history', 'My history'), ('patient.profile', 'Profile')],
       'doctor': [('doctor.home', 'Today'), ('doctor.patients', 'Patients')],
-      'receptionist': [('reception.home', 'Patients'), ('reception.new_patient', 'New patient')],
-      'nurse': [],
-      'pharmacist': [],
-      'admin': [('admin.home', 'Dashboard'), ('hospital.doctors', 'Doctors'), ('hospital.departments', 'Departments'), ('admin.medicines', 'Medicines'), ('admin.audit', 'Audit log')]
+      'receptionist': [('reception.home', 'Patients'), ('reception.new_patient', 'New patient'), ('staff.my_attendance', 'Attendance')],
+      'nurse': [('staff.my_attendance', 'Attendance')],
+      'pharmacist': [('staff.my_attendance', 'Attendance')],
+      'admin': [('admin.home', 'Dashboard'), ('hospital.doctors', 'Doctors'), ('hospital.departments', 'Departments'), ('staff.index', 'Staff'),('admin.medicines', 'Medicines'), ('admin.audit', 'Audit log')]
     } %}
     <nav class="navbar">
       <a class="brand" href="{{ url_for('auth.index') }}"><span class="logo">+</span>HMS</a>
