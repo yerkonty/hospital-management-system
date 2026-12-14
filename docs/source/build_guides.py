@@ -1,4 +1,4 @@
-"""Build the two Russian study guides (docs/HMS_Guide_*_RU.pdf) from guide_ds.html and guide_db.html.
+"""Build the two English study guides (docs/HMS_Guide_*_EN.pdf) from guide_ds.html and guide_db.html.
 
 Run from anywhere:  python docs/source/build_guides.py
 Needs Microsoft Edge (same as the README's PDF recipe). The ERD in the database guide
@@ -104,13 +104,13 @@ def render(src_html, out_pdf):
 
 def main():
     ds = HERE / "guide_ds.html"
-    render(ds, DOCS / "HMS_Guide_DataStructures_RU.pdf")
+    render(ds, DOCS / "HMS_Guide_DataStructures_EN.pdf")
 
     db_src = (HERE / "guide_db.html").read_text(encoding="utf-8")
     built = HERE / "_guide_db_built.html"
     built.write_text(db_src.replace("<!--ERD-->", erd()), encoding="utf-8")
     try:
-        render(built, DOCS / "HMS_Guide_Databases_RU.pdf")
+        render(built, DOCS / "HMS_Guide_Databases_EN.pdf")
     finally:
         built.unlink(missing_ok=True)
     print("done")
