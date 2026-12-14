@@ -1,8 +1,19 @@
 // A POST form is sent only once: a double click or Enter + click would
 // otherwise send it twice (for example, book the same visit twice).
-function lockForm(form) {
+function lockForm(form, submitter) {
   if (form.dataset.sending) return false;
   form.dataset.sending = "1";
+  // a disabled button is left out of the form data, so keep the pressed
+  // button's value (Receive or Use) in a hidden field
+  form.querySelector("input[data-submitter]")?.remove();
+  if (submitter && submitter.name) {
+    const keep = document.createElement("input");
+    keep.type = "hidden";
+    keep.name = submitter.name;
+    keep.value = submitter.value;
+    keep.dataset.submitter = "";
+    form.append(keep);
+  }
   form.querySelectorAll("button[type=submit], button:not([type])").forEach((button) => {
     button.disabled = true;
   });
@@ -15,6 +26,7 @@ const text = document.getElementById("confirm-text");
 const yesButton = document.getElementById("confirm-yes");
 const noButton = document.getElementById("confirm-no");
 let pendingForm = null;
+let pendingSubmitter = null;
 
 document.addEventListener("submit", (event) => {
   const form = event.target;
@@ -23,6 +35,7 @@ document.addEventListener("submit", (event) => {
   if (form.dataset.confirm) {
     event.preventDefault();
     pendingForm = form;
+    pendingSubmitter = event.submitter;
     title.textContent = form.dataset.confirmTitle || "Are you sure?";
     text.textContent = form.dataset.confirm;
     yesButton.textContent = form.dataset.confirmOk || "Confirm";
@@ -32,12 +45,12 @@ document.addEventListener("submit", (event) => {
     return;
   }
 
-  if (!lockForm(form)) event.preventDefault();
+  if (!lockForm(form, event.submitter)) event.preventDefault();
 });
 
 yesButton.addEventListener("click", () => {
   confirmDialog.close();
-  if (pendingForm && lockForm(pendingForm)) pendingForm.submit();
+  if (pendingForm && lockForm(pendingForm, pendingSubmitter)) pendingForm.submit();
 });
 
 noButton.addEventListener("click", () => confirmDialog.close());
