@@ -215,9 +215,9 @@ def test_heap_matches_q5():
 
 
 def test_nurse_and_pharmacist_sign_in():
-    for email in ("nurse1@hospital.uz", "pharmacist1@hospital.uz"):
+    for email, home in (("nurse1@hospital.uz", "/emergency/"), ("pharmacist1@hospital.uz", "/notifications/")):
         client = sign_in(email)
-        assert client.get("/").headers["Location"].endswith("/notifications/"), "new roles land on notifications"
+        assert client.get("/").headers["Location"].endswith(home), f"home page of {email} is {home}"
         assert client.get("/notifications/").status_code == 200
     assert sign_in("nurse1@hospital.uz").get("/admin/").status_code == 403, "a nurse is not an admin"
 
@@ -613,6 +613,85 @@ def test_deactivate_and_role_change():
         indexes.users.get("pharmacist1@hospital.uz")["role"] = "pharmacist"
 
 
+def test_triage_order():
+    reception = sign_in("reception1@hospital.uz")
+    nurse = sign_in("nurse1@hospital.uz")
+    marks = ["zz-urgent-first", "zz-resus-later", "zz-emergent-a", "zz-emergent-b"]
+    try:
+        for severity, mark in zip((3, 1, 2, 2), marks):
+            reception.post("/emergency/new", data={"severity": str(severity), "patient_name": "Unknown",
+                                                   "complaint": mark})
+        page = nurse.get("/emergency/").get_data(as_text=True)
+        position = {mark: page.index(mark) for mark in marks}
+        assert position["zz-resus-later"] < position["zz-urgent-first"], "a later severity 1 jumps ahead of severity 3"
+        assert position["zz-emergent-a"] < position["zz-emergent-b"], "equal severity keeps arrival order"
+        assert position["zz-emergent-b"] < position["zz-urgent-first"], "severity 2 is ahead of severity 3"
+        assert "Next case" in page
+        print("Triage order: all tests passed")
+    finally:
+        query("delete from emergency_case where complaint = any(%s)", (marks,))
+        query("delete from notification where message like '%%zz-%%'")
+
+
+def test_emergency_flow():
+    nurse = sign_in("nurse1@hospital.uz")
+    reception = sign_in("reception1@hospital.uz")
+    doctor = sign_in("doctor1@hospital.uz")
+    other = sign_in("doctor2@hospital.uz")
+    nurse_id = query("select staff_id from staff where email = 'nurse1@hospital.uz'")[0]["staff_id"]
+    doctor_id = query("select doctor_id from doctor where email = 'doctor1@hospital.uz'")[0]["doctor_id"]
+    mark = "zz-flow-case"
+    try:
+        before = query("select count(*) as n from notification where staff_id = %s and read_at is null",
+                       (nurse_id,))[0]["n"]
+        reception.post("/emergency/new", data={"severity": "1", "complaint": mark})
+        assert query("select count(*) as n from emergency_case where complaint = %s", (mark,))[0]["n"] == 0, \
+            "a name is required (Unknown is acceptable)"
+        reception.post("/emergency/new", data={"severity": "1", "patient_name": "Unknown", "complaint": mark})
+        case_id = query("select case_id from emergency_case where complaint = %s", (mark,))[0]["case_id"]
+        after = query("select count(*) as n from notification where staff_id = %s and read_at is null",
+                      (nurse_id,))[0]["n"]
+        assert after == before + 1, "nurses get a notification for a new case"
+
+        known = query("select full_name from patient where patient_id = 1")[0]
+        nurse.post("/emergency/new", data={"severity": "4", "patient_id": "1", "complaint": mark + "-2"})
+        linked = query("select patient_name from emergency_case where complaint = %s", (mark + "-2",))[0]
+        assert linked["patient_name"] == known["full_name"], "a patient number fills in the name"
+        nurse.post("/emergency/new", data={"severity": "4", "patient_id": "99999999", "complaint": mark + "-3"})
+        assert not query("select 1 from emergency_case where complaint = %s", (mark + "-3",)), \
+            "unknown patient number refused"
+
+        nurse.post(f"/emergency/{case_id}/assign", data={"doctor_id": ""})
+        assert query("select status from emergency_case where case_id = %s", (case_id,))[0]["status"] == "waiting"
+        nurse.post(f"/emergency/{case_id}/assign", data={"doctor_id": "99999999"})
+        assert query("select status from emergency_case where case_id = %s", (case_id,))[0]["status"] == "waiting"
+        assert doctor.post(f"/emergency/{case_id}/assign", data={"doctor_id": str(doctor_id)}).status_code == 403
+
+        nurse.post(f"/emergency/{case_id}/assign", data={"doctor_id": str(doctor_id)})
+        row = query("select status, doctor_id from emergency_case where case_id = %s", (case_id,))[0]
+        assert row == {"status": "in_treatment", "doctor_id": doctor_id}
+        assert "assigned to you" in doctor.get("/notifications/").get_data(as_text=True)
+
+        other.post(f"/emergency/{case_id}/close")
+        assert query("select status from emergency_case where case_id = %s", (case_id,))[0]["status"] == "in_treatment", \
+            "a doctor who is not assigned cannot close the case"
+        doctor.post(f"/emergency/{case_id}/close")
+        row = query("select status, closed_at from emergency_case where case_id = %s", (case_id,))[0]
+        assert row["status"] == "closed" and row["closed_at"] is not None
+
+        assert sign_in("patient1@mail.uz").get("/emergency/").status_code == 403
+        assert sign_in("pharmacist1@hospital.uz").get("/emergency/").status_code == 403
+        assert nurse.get("/emergency/").status_code == 200 and doctor.get("/emergency/").status_code == 200
+        actions = [r["action"] for r in query("select action from audit_log order by audit_id desc limit 30")]
+        assert {"emergency_registered", "emergency_assigned", "emergency_closed"} <= set(actions)
+        print("Emergency flow: all tests passed")
+    finally:
+        query("delete from emergency_case where complaint like %s", (mark + "%",))
+        query("delete from notification where message like '%%zz-flow%%'")
+        query("delete from notification where doctor_id = %s and kind = 'emergency' "
+              "and message = 'An emergency case was assigned to you'", (doctor_id,))
+
+
 if __name__ == "__main__":
     test_roles_and_r6()
     test_t5_full_visit()
@@ -631,3 +710,5 @@ if __name__ == "__main__":
     test_attendance()
     test_admin_adds_staff()
     test_deactivate_and_role_change()
+    test_triage_order()
+    test_emergency_flow()

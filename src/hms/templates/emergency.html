@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Emergency{% endblock %}
+
+{% macro sev(level) %}<span class="pill {{ severity[level][1] }}">{{ level }} · {{ severity[level][0] }}</span>{% endmacro %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Emergency</h1>
+    <p class="subtitle">
+      {{ (waiting | length) + (1 if next_case else 0) }} waiting · {{ in_treatment | length }} in treatment · {{ closed_today }} closed today
+    </p>
+  </div>
+  {% if session['role'] in ('nurse', 'receptionist') %}
+  <a class="btn" href="{{ url_for('emergency.new') }}">+ Register case</a>
+  {% endif %}
+</div>
+
+{% if next_case %}
+<div class="next-card">
+  <div>
+    <div class="next-label">Next case</div>
+    <div class="next-time">Severity {{ next_case.severity }}</div>
+    <div class="next-name">{{ next_case.patient_name }}</div>
+    <div class="next-reason">{{ next_case.complaint }} · arrived {{ next_case.arrived_at.strftime('%H:%M') }}</div>
+  </div>
+  {% if session['role'] == 'nurse' %}
+  <form class="next-actions" method="post" action="{{ url_for('emergency.assign', case_id=next_case.case_id) }}">
+    <select class="input" name="doctor_id" required>
+      <option value="">Assign doctor</option>
+      {% for d in doctors %}<option value="{{ d.doctor_id }}">{{ d.full_name }}{{ '' if d.on_duty else ' (off duty)' }}</option>{% endfor %}
+    </select>
+    <button class="btn btn-white" type="submit">Assign</button>
+  </form>
+  {% endif %}
+</div>
+{% else %}
+<div class="card empty">No cases waiting.</div>
+{% endif %}
+
+{% if waiting %}
+<p class="section-title">Queue</p>
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Severity</th><th>Patient</th><th>Complaint</th><th>Arrived</th>{% if session['role'] == 'nurse' %}<th></th>{% endif %}</tr></thead>
+    <tbody>
+      {% for c in waiting %}
+      <tr>
+        <td>{{ sev(c.severity) }}</td>
+        <td>{{ c.patient_name }}</td>
+        <td class="muted">{{ c.complaint }}</td>
+        <td>{{ c.arrived_at.strftime('%H:%M') }}</td>
+        {% if session['role'] == 'nurse' %}
+        <td class="right">
+          <form method="post" action="{{ url_for('emergency.assign', case_id=c.case_id) }}">
+            <select class="input input-small" name="doctor_id" required>
+              <option value="">Doctor</option>
+              {% for d in doctors %}<option value="{{ d.doctor_id }}">{{ d.full_name }}{{ '' if d.on_duty else ' (off duty)' }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-outline btn-small" type="submit">Assign</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if in_treatment %}
+<p class="section-title">In treatment</p>
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Severity</th><th>Patient</th><th>Complaint</th><th>Doctor</th><th></th></tr></thead>
+    <tbody>
+      {% for c in in_treatment %}
+      <tr>
+        <td>{{ sev(c.severity) }}</td>
+        <td>{{ c.patient_name }}</td>
+        <td class="muted">{{ c.complaint }}</td>
+        <td>{{ c.doctor }}</td>
+        <td class="right">
+          {% if session['role'] == 'nurse' or (session['role'] == 'doctor' and c.doctor_id == user_id) %}
+          <form method="post" action="{{ url_for('emergency.close', case_id=c.case_id) }}"
+                data-confirm-title="Close this case?"
+                data-confirm="The case of {{ c.patient_name }} will be marked as closed and leave the board."
+                data-confirm-ok="Yes, close case"
+                data-confirm-cancel="No, keep it open">
+            <button class="btn btn-outline btn-small btn-danger" type="submit">Close</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<p class="muted small">The queue is ordered by a min-heap keyed by (severity, arrival time, case id). The next case is the heap root.</p>
+{% endblock %}

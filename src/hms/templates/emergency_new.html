@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Register emergency case{% endblock %}
+
+{% block content %}
+<h1>Register emergency case</h1>
+<p class="subtitle">Walk-ins without a record are fine: leave the patient number empty and write Unknown if needed.</p>
+
+<form class="card form-card" method="post">
+  <div class="field">
+    <label>Severity</label>
+    <div class="segmented">
+      {% for level, info in severity.items() %}
+      <label><input type="radio" name="severity" value="{{ level }}" {{ 'checked' if form.severity == level | string }}><span>{{ level }} {{ info[0] }}</span></label>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="grid grid-2-equal">
+    <div class="field">
+      <label for="patient_id">Patient number (optional)</label>
+      <input class="input" id="patient_id" name="patient_id" value="{{ form.patient_id }}" inputmode="numeric" maxlength="9">
+    </div>
+    <div class="field">
+      <label for="patient_name">Patient name</label>
+      <input class="input" id="patient_name" name="patient_name" value="{{ form.patient_name }}" maxlength="100" placeholder="Unknown">
+    </div>
+  </div>
+  <div class="field">
+    <label for="complaint">Complaint</label>
+    <input class="input" id="complaint" name="complaint" value="{{ form.complaint }}" maxlength="200" placeholder="e.g. chest pain" required>
+  </div>
+  <div class="form-actions">
+    <a class="btn btn-outline" href="{{ url_for('emergency.board') }}">Cancel</a>
+    <button class="btn" type="submit">Register case</button>
+  </div>
+</form>
+{% endblock %}

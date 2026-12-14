@@ -1,4 +1,4 @@
--- constraint tests T1-T4, R2, R7, R8, R12, R17, R18 and R20, plus the new roles and supply stock check.
+-- constraint tests T1-T4, R2, R7, R8, R12, R15, R16, R17, R18 and R20, plus the new roles and supply stock check.
 -- run: psql -U postgres -d hospital -P pager=off -f sql/tests_sql.sql
 -- every test that should fail prints an error, the rest print insert/update.
 -- everything runs inside one transaction that is rolled back at the end,
@@ -131,6 +131,24 @@ update attendance set check_out = check_in - interval '1 hour' where staff_id = 
 
 \echo '===== R17d: check-out after check-in (expect success) ====='
 update attendance set check_out = check_in + interval '8 hours' where staff_id = :attendee_id;
+
+\echo '===== R15: severity 6 (expect check violation) ====='
+insert into emergency_case (patient_name, severity, complaint, registered_by)
+values ('Unknown', 6, 'test', :attendee_id);
+
+\echo '===== R16a: case in treatment without a doctor (expect check violation) ====='
+insert into emergency_case (patient_name, severity, complaint, status, registered_by)
+values ('Unknown', 2, 'test', 'in_treatment', :attendee_id);
+
+\echo '===== R16b: closed case without closed_at (expect check violation) ====='
+insert into emergency_case (patient_name, severity, complaint, status, doctor_id, registered_by)
+values ('Unknown', 2, 'test', 'closed', :doctor_id, :attendee_id);
+
+\echo '===== R16c: waiting case, then closed with a doctor and closed_at (expect success) ====='
+insert into emergency_case (patient_name, severity, complaint, registered_by)
+values ('Unknown', 2, 'test', :attendee_id);
+update emergency_case set status = 'closed', doctor_id = :doctor_id, closed_at = now()
+where complaint = 'test';
 
 \echo '===== supply: stock_qty = -1 (expect check violation) ====='
 insert into supply (name, unit, stock_qty) values ('Test supply', 'box', -1);

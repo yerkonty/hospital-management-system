@@ -59,6 +59,29 @@ def test_min_heap():
 
         print("MinHeap: all tests passed")    
 
+def test_triage_keys():
+    from datetime import datetime, timedelta
+    t0 = datetime(2030, 1, 1, 10, 0)
+    heap = MinHeap()
+    heap.push((3, t0, 1), "urgent, first in")
+    heap.push((1, t0 + timedelta(minutes=30), 2), "resuscitation, last in")
+    heap.push((2, t0 + timedelta(minutes=20), 4), "emergent, later")
+    heap.push((2, t0 + timedelta(minutes=10), 3), "emergent, earlier")
+    heap.push((5, t0 - timedelta(hours=1), 5), "non-urgent, earliest")
+    assert heap.peek()[1] == "resuscitation, last in", "more severe beats earlier arrival"
+    order = []
+    while not heap.is_empty():
+        order.append(heap.pop()[1])
+    assert order == ["resuscitation, last in", "emergent, earlier", "emergent, later",
+                     "urgent, first in", "non-urgent, earliest"]
+
+    same_moment = MinHeap()
+    for case_id in (7, 3, 9):
+        same_moment.push((2, t0, case_id), {"case": case_id})
+    assert [same_moment.pop()[1]["case"] for _ in range(3)] == [3, 7, 9], "case id breaks exact ties"
+
+    print("Triage keys: all tests passed")
+
 def test_trie():
     trie = Trie()
     trie.insert("Paracetamol", "Paracetamol")
@@ -99,5 +122,6 @@ def test_trie():
 
 if __name__ == "__main__":
     test_hash_table()
-    test_min_heap() 
+    test_min_heap()
+    test_triage_keys()
     test_trie()     
