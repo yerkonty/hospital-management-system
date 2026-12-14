@@ -385,6 +385,131 @@ def test_booking_notifies_doctor():
               "and (patient_id = 1 or doctor_id = 2)", (start,))
 
 
+def test_admin_manages_doctors():
+    from datetime import timedelta
+
+    from hms import indexes
+    from hms.queries_hospital import free_consultation_rooms
+
+    email = "test.newdoctor@hospital.uz"
+    admin = sign_in("admin@hospital.uz")
+    assert sign_in("reception1@hospital.uz").get("/admin/doctors").status_code == 403
+    assert sign_in("doctor1@hospital.uz").get("/admin/doctors").status_code == 403
+    assert admin.get("/admin/doctors").status_code == 200
+    assert admin.get("/admin/doctors/new").status_code == 200
+
+    department_id = query("select department_id from department order by department_id limit 1")[0]["department_id"]
+    other_department = query("select department_id from department where department_id <> %s limit 1",
+                             (department_id,))[0]["department_id"]
+    query("insert into room (department_id, room_no, room_type) values "
+          "(%s, 'TST-A', 'consultation'), (%s, 'TST-B', 'consultation')", (department_id, other_department))
+    room_id = query("select room_id from room where room_no = 'TST-A'")[0]["room_id"]
+    other_room = query("select room_id from room where room_no = 'TST-B'")[0]["room_id"]
+    assert room_id in [r["room_id"] for r in free_consultation_rooms(department_id)]
+    form = {"full_name": "Test Newdoctor", "specialization": "Testing", "email": email,
+            "department_id": department_id, "room_id": room_id, "work_start": "09:00",
+            "work_end": "17:00", "password": "password123"}
+    day = date.today() + timedelta(days=2)
+    doctor_id = None
+    try:
+        response = admin.post("/admin/doctors/new", data={**form, "email": "doctor1@hospital.uz"})
+        assert response.status_code == 200 and "already registered" in response.get_data(as_text=True)
+        response = admin.post("/admin/doctors/new", data={**form, "work_end": "08:00"})
+        assert response.status_code == 200 and "End must be after start" in response.get_data(as_text=True)
+        response = admin.post("/admin/doctors/new", data={**form, "room_id": other_room})
+        assert response.status_code == 200, "a room of another department must be refused, not crash"
+        assert "not in the chosen department" in response.get_data(as_text=True)
+        assert not query("select 1 from doctor where email = %s", (email,))
+
+        assert admin.post("/admin/doctors/new", data=form).status_code == 302
+        doctor_id = query("select doctor_id from doctor where email = %s", (email,))[0]["doctor_id"]
+        assert query("select room_id from doctor where doctor_id = %s", (doctor_id,))[0]["room_id"] == room_id
+
+        doctor = sign_in(email)
+        assert doctor.get("/doctor/").status_code == 200, "a new doctor signs in at once"
+
+        response = admin.post("/admin/doctors/new", data={**form, "room_id": ""})
+        assert "already registered" in response.get_data(as_text=True), "the users index must know the new email"
+
+        patient_name = query("select full_name from patient where patient_id = 1")[0]["full_name"]
+        query("insert into appointment (patient_id, doctor_id, appt_date, appt_time, reason) "
+              "values (1, %s, %s, '10:00', 'schedule test')", (doctor_id, day))
+        page = admin.get(f"/admin/doctors/{doctor_id}/schedule?day={day.isoformat()}")
+        assert page.status_code == 200 and patient_name in page.get_data(as_text=True)
+        assert patient_name in doctor.get(f"/doctor/?day={day.isoformat()}").get_data(as_text=True)
+
+        edit = {**form, "work_start": "11:00"}
+        response = admin.post(f"/admin/doctors/{doctor_id}/edit", data=edit)
+        assert response.status_code == 200 and "outside these hours" in response.get_data(as_text=True)
+        hours = query("select work_start from doctor where doctor_id = %s", (doctor_id,))[0]["work_start"]
+        assert hours.strftime("%H:%M") == "09:00", "refused hours must stay unchanged"
+
+        response = admin.post(f"/admin/doctors/{doctor_id}/edit",
+                              data={**edit, "work_start": "08:00", "room_id": other_room})
+        assert response.status_code == 200 and "not in the chosen department" in response.get_data(as_text=True)
+        assert query("select room_id from doctor where doctor_id = %s", (doctor_id,))[0]["room_id"] == room_id
+
+        renamed = {**form, "full_name": "Test Renamed", "work_start": "08:00", "work_end": "18:00"}
+        assert admin.post(f"/admin/doctors/{doctor_id}/edit", data=renamed).status_code == 302
+        row = query("select full_name, work_start from doctor where doctor_id = %s", (doctor_id,))[0]
+        assert row["full_name"] == "Test Renamed" and row["work_start"].strftime("%H:%M") == "08:00"
+        assert indexes.users.get(email)["full_name"] == "Test Renamed"
+        assert "Test Renamed" in admin.get("/admin/doctors").get_data(as_text=True)
+        print("Admin manages doctors: all tests passed")
+    finally:
+        if doctor_id:
+            query("delete from appointment where doctor_id = %s", (doctor_id,))
+            query("delete from notification where doctor_id = %s", (doctor_id,))
+            query("delete from doctor where doctor_id = %s", (doctor_id,))
+        query("delete from room where room_no in ('TST-A', 'TST-B')")
+        indexes.users.remove(email)
+
+
+def test_departments_and_rooms():
+    admin = sign_in("admin@hospital.uz")
+    assert sign_in("reception1@hospital.uz").get("/admin/departments").status_code == 403
+    assert admin.get("/admin/departments").status_code == 200
+
+    name = "Test Department Zz"
+    department_id = None
+    try:
+        assert admin.post("/admin/departments/new", data={"name": name, "floor": "7"}).status_code == 302
+        department_id = query("select department_id from department where name = %s", (name,))[0]["department_id"]
+        admin.post("/admin/departments/new", data={"name": name})
+        assert query("select count(*) as n from department where name = %s", (name,))[0]["n"] == 1
+
+        url = f"/admin/departments/{department_id}"
+        admin.post(url, data={"action": "add_room", "room_no": "TZ-1", "room_type": "ward"})
+        admin.post(url, data={"action": "add_room", "room_no": "TZ-2", "room_type": "procedure"})
+        page = admin.post(url, data={"action": "add_room", "room_no": "TZ-1", "room_type": "procedure"},
+                          follow_redirects=True)
+        assert "already exists" in page.get_data(as_text=True)
+        assert query("select count(*) as n from room where room_no = 'TZ-1'")[0]["n"] == 1
+
+        admin.post(url, data={"name": name + " 2", "floor": "8", "phone": "123"})
+        assert query("select name, floor from department where department_id = %s",
+                     (department_id,))[0] == {"name": name + " 2", "floor": 8}
+        assert name + " 2" in admin.get("/admin/departments").get_data(as_text=True)
+
+        ward_id = query("select room_id from room where room_no = 'TZ-1'")[0]["room_id"]
+        query("insert into bed (room_id, bed_no) values (%s, '1')", (ward_id,))
+        page = admin.post(f"/admin/rooms/{ward_id}/delete", data={"department_id": department_id},
+                          follow_redirects=True)
+        assert page.status_code == 200 and "cannot be deleted" in page.get_data(as_text=True)
+        assert query("select count(*) as n from room where room_id = %s", (ward_id,))[0]["n"] == 1
+
+        free_id = query("select room_id from room where room_no = 'TZ-2'")[0]["room_id"]
+        admin.post(f"/admin/rooms/{free_id}/delete", data={"department_id": department_id})
+        assert query("select count(*) as n from room where room_id = %s", (free_id,))[0]["n"] == 0
+        print("Departments and rooms: all tests passed")
+    finally:
+        if department_id:
+            query("delete from bed where room_id in (select room_id from room where department_id = %s)",
+                  (department_id,))
+            query("delete from room where department_id = %s", (department_id,))
+            query("delete from department where department_id = %s", (department_id,))
+
+
 if __name__ == "__main__":
     test_roles_and_r6()
     test_t5_full_visit()
@@ -398,3 +523,5 @@ if __name__ == "__main__":
     test_patient_edits_profile()
     test_reception_edit_email_rules()
     test_booking_notifies_doctor()
+    test_admin_manages_doctors()
+    test_departments_and_rooms()

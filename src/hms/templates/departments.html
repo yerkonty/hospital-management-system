@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Departments{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Departments</h1>
+    <p class="subtitle">{{ departments | length }} departments</p>
+  </div>
+  <button class="btn" type="button" onclick="document.getElementById('add-dialog').showModal()">+ Add department</button>
+</div>
+
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Name</th><th>Floor</th><th>Phone</th><th>Doctors</th><th>Rooms</th><th>Wards</th><th></th></tr></thead>
+    <tbody>
+      {% for d in departments %}
+      <tr>
+        <td>{{ d.name }}</td>
+        <td class="muted">{{ d.floor if d.floor is not none else '—' }}</td>
+        <td class="muted">{{ d.phone or '—' }}</td>
+        <td>{{ d.doctors }}</td>
+        <td>{{ d.rooms }}</td>
+        <td>{{ d.wards }}</td>
+        <td class="right"><a class="btn btn-outline btn-small" href="{{ url_for('hospital.department', department_id=d.department_id) }}">Manage</a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="empty">No departments yet</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<dialog id="add-dialog" class="modal">
+  <form method="post" action="{{ url_for('hospital.new_department') }}">
+    <h2>Add department</h2>
+    <div class="field"><label for="name">Name</label><input class="input" id="name" name="name" required maxlength="80"></div>
+    <div class="grid grid-2-equal">
+      <div class="field"><label for="floor">Floor</label><input class="input" id="floor" name="floor" type="number" min="0" max="99"></div>
+      <div class="field"><label for="phone">Phone</label><input class="input" id="phone" name="phone" maxlength="20"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn" type="submit">Add</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

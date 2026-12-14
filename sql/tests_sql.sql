@@ -1,4 +1,4 @@
--- constraint tests T1-T4, R2, R7, R18 and R20, plus the new roles and supply stock check.
+-- constraint tests T1-T4, R2, R7, R8, R12, R18 and R20, plus the new roles and supply stock check.
 -- run: psql -U postgres -d hospital -P pager=off -f sql/tests_sql.sql
 -- every test that should fail prints an error, the rest print insert/update.
 -- everything runs inside one transaction that is rolled back at the end,
@@ -78,6 +78,34 @@ insert into room (department_id, room_no, room_type) values (:department_id, 'T-
 
 \echo '===== R7b: room_type = garage (expect check violation) ====='
 insert into room (department_id, room_no, room_type) values (:department_id, 'T-2', 'garage');
+
+insert into department (name, floor) values ('Test department 2', 8)
+returning department_id as other_department_id \gset
+insert into room (department_id, room_no, room_type) values (:department_id, 'T-4', 'consultation')
+returning room_id as room_a \gset
+insert into room (department_id, room_no, room_type) values (:other_department_id, 'T-5', 'consultation')
+returning room_id as room_b \gset
+insert into room (department_id, room_no, room_type) values (:department_id, 'T-6', 'ward')
+returning room_id as ward_id \gset
+
+\echo '===== R8a: doctor room is in another department (expect foreign key violation) ====='
+update doctor set room_id = :room_b where doctor_id = :doctor_id;
+
+\echo '===== R8b: doctor room is in the own department (expect success) ====='
+update doctor set room_id = :room_a where doctor_id = :doctor_id;
+
+\echo '===== R8c: second doctor in the same room (expect unique violation uq_doctor_room) ====='
+insert into doctor (department_id, room_id, full_name, specialization, email, work_start, work_end, password_hash)
+values (:department_id, :room_a, 'Dr. Second Doctor', 'Tester', 'second.doctor@hospital.uz', '09:00', '17:00', 'x');
+
+\echo '===== R12a: bed in a consultation room (expect foreign key violation) ====='
+insert into bed (room_id, bed_no) values (:room_a, '1');
+
+\echo '===== R12b: bed in a ward (expect success) ====='
+insert into bed (room_id, bed_no) values (:ward_id, '1');
+
+\echo '===== R12c: a ward with beds changes type (expect foreign key violation) ====='
+update room set room_type = 'procedure' where room_id = :ward_id;
 
 \echo '===== roles: nurse and pharmacist are accepted (expect success) ====='
 insert into staff (full_name, email, role, password_hash)

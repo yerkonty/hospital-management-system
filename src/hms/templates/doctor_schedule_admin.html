@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Schedule{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ doctor.full_name }}</h1>
+    <p class="subtitle">{{ 'Today' if day == today else day.strftime('%A') }}, {{ day.strftime('%b %d') }}
+      · {{ visits | length }} visits · works {{ doctor.work_start.strftime('%H:%M') }} - {{ doctor.work_end.strftime('%H:%M') }}</p>
+  </div>
+  <div class="day-nav">
+    <a class="btn btn-outline" href="{{ url_for('hospital.doctor_schedule', doctor_id=doctor.doctor_id, day=prev_day.isoformat()) }}">&larr;</a>
+    <a class="btn btn-outline" href="{{ url_for('hospital.doctor_schedule', doctor_id=doctor.doctor_id) }}">Today</a>
+    <a class="btn btn-outline" href="{{ url_for('hospital.doctor_schedule', doctor_id=doctor.doctor_id, day=next_day.isoformat()) }}">&rarr;</a>
+  </div>
+</div>
+
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Time</th><th>Patient</th><th>Age</th><th>Reason</th><th>Status</th></tr></thead>
+    <tbody>
+      {% for v in visits %}
+      <tr>
+        <td><strong>{{ v.appt_time.strftime('%H:%M') }}</strong></td>
+        <td>{{ v.patient }}</td>
+        <td>{{ v.birth_date | age }}</td>
+        <td class="muted">{{ v.reason or '—' }}</td>
+        <td><span class="pill {{ 'pill-green' if v.status == 'completed' else 'pill-blue' }}">{{ v.status | capitalize }}</span></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="empty">No visits on this day</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p><a class="btn btn-outline" href="{{ url_for('hospital.doctors') }}">Back to doctors</a></p>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Doctors{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Doctors</h1>
+    <p class="subtitle">{{ doctors | length }} doctors · visits today excludes cancelled ones</p>
+  </div>
+  <a class="btn" href="{{ url_for('hospital.new_doctor') }}">+ Add doctor</a>
+</div>
+
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Name</th><th>Specialization</th><th>Department</th><th>Room</th><th>Hours</th><th>Visits today</th><th></th></tr></thead>
+    <tbody>
+      {% for d in doctors %}
+      <tr>
+        <td>{{ d.full_name }}<div class="muted small">{{ d.email }}</div></td>
+        <td class="muted">{{ d.specialization }}</td>
+        <td>{{ d.department }}</td>
+        <td>{% if d.room_no %}{{ d.room_no }}{% else %}<span class="muted">none</span>{% endif %}</td>
+        <td class="muted">{{ d.work_start.strftime('%H:%M') }} - {{ d.work_end.strftime('%H:%M') }}</td>
+        <td>{{ d.visits_today }}</td>
+        <td class="right">
+          <a class="btn btn-outline btn-small" href="{{ url_for('hospital.doctor_schedule', doctor_id=d.doctor_id) }}">Schedule</a>
+          <a class="btn btn-outline btn-small" href="{{ url_for('hospital.edit_doctor', doctor_id=d.doctor_id) }}">Edit</a>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="empty">No doctors yet</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

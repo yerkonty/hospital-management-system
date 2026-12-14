@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+
+{% macro field(name, label, type='text', extra='', disabled=false) %}
+<div class="field">
+  <label for="{{ name }}">{{ label }}</label>
+  <input class="input {{ 'input-error' if errors[name] }}" id="{{ name }}" name="{{ name }}" type="{{ type }}"
+         value="{{ form[name] if type != 'password' }}" {{ 'disabled' if disabled }} {{ extra | safe }}>
+  {% if errors[name] %}<div class="field-error">{{ errors[name] }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="subtitle">
+  {% if editing %}The email cannot be changed. A booked visit outside the new hours blocks the change.
+  {% else %}The doctor can sign in with this email and password right away.{% endif %}
+</p>
+
+<form class="card form-card" method="post" novalidate>
+  <div class="grid grid-2-equal">
+    {{ field('full_name', 'Full name', extra='maxlength="100" placeholder="First and last name"') }}
+    {{ field('specialization', 'Specialization', extra='maxlength="80"') }}
+
+    {{ field('email', 'Email', 'email', 'maxlength="100"', disabled=editing) }}
+    {% if not editing %}{{ field('password', 'Password', 'password', 'minlength="6" autocomplete="new-password"') }}{% else %}<div></div>{% endif %}
+
+    <div class="field">
+      <label for="department_id">Department</label>
+      <select class="input {{ 'input-error' if errors.department_id }}" id="department_id" name="department_id">
+        <option value="">Choose…</option>
+        {% for d in departments %}
+        <option value="{{ d.department_id }}" {{ 'selected' if form.department_id == d.department_id | string }}>{{ d.name }}</option>
+        {% endfor %}
+      </select>
+      {% if errors.department_id %}<div class="field-error">{{ errors.department_id }}</div>{% endif %}
+    </div>
+    <div class="field">
+      <label for="room_id">Consultation room</label>
+      <select class="input {{ 'input-error' if errors.room_id }}" id="room_id" name="room_id">
+        <option value="">No room</option>
+        {% for r in rooms %}
+        <option value="{{ r.room_id }}" {{ 'selected' if form.room_id == r.room_id | string }}>{{ r.room_no }} ({{ r.department }})</option>
+        {% endfor %}
+      </select>
+      {% if errors.room_id %}<div class="field-error">{{ errors.room_id }}</div>{% endif %}
+      <div class="muted small">The room must belong to the chosen department. Rooms used by another doctor are hidden.</div>
+    </div>
+
+    {{ field('work_start', 'Works from', 'time') }}
+    {{ field('work_end', 'Works until', 'time') }}
+  </div>
+
+  <div class="form-actions">
+    <a class="btn btn-outline" href="{{ url_for('hospital.doctors') }}">Cancel</a>
+    <button class="btn" type="submit">{{ 'Save changes' if editing else 'Add doctor' }}</button>
+  </div>
+</form>
+{% endblock %}
