@@ -131,3 +131,12 @@ def add_room(department_id, room_no, room_type):
 
 def delete_room(room_id):
     return bool(query("delete from room where room_id = %s returning room_id", (room_id,)))
+
+
+def public_counts():
+    return query("""
+        select (select count(*) from doctor)     as doctors,
+               (select count(*) from department) as departments,
+               (select count(*) from bed)        as beds,
+               (select count(*) from patient)    as patients
+    """)[0]

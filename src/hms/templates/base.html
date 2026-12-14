@@ -1,4 +1,5 @@
 <!doctype html>
+{% import "_icons.html" as ui %}
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -6,46 +7,98 @@
   <title>{% block title %}HMS{% endblock %} · Hospital Management System</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
-  <div class="page">
-    {% block topbar %}{% endblock %}
-
-    {% if session.get('role') %}
-    {% set menus = {
-      'patient': [('patient.home', 'Dashboard'), ('booking.book', 'Book a visit'), ('patient.history', 'My history'), ('patient.profile', 'Profile')],
-      'doctor': [('doctor.home', 'Today'), ('doctor.patients', 'Patients'), ('emergency.board', 'Emergency')],
-      'receptionist': [('reception.home', 'Patients'), ('reception.new_patient', 'New patient'), ('emergency.board', 'Emergency'), ('staff.my_attendance', 'Attendance')],
-      'nurse': [('emergency.board', 'Emergency'), ('beds.board', 'Beds'), ('staff.my_attendance', 'Attendance')],
-      'pharmacist': [('pharmacy.medicines', 'Medicines'), ('pharmacy.supplies', 'Supplies'), ('staff.my_attendance', 'Attendance')],
-      'admin': [('admin.home', 'Dashboard'), ('hospital.doctors', 'Doctors'), ('hospital.departments', 'Departments'), ('staff.index', 'Staff'), ('beds.board', 'Beds'), ('pharmacy.medicines', 'Medicines'), ('pharmacy.supplies', 'Supplies'), ('admin.audit', 'Audit log')]
-    } %}
-    <nav class="navbar">
-      <a class="brand" href="{{ url_for('auth.index') }}"><span class="logo">+</span>HMS</a>
-      <div class="nav-links">
-        {% for endpoint, label in menus[session['role']] %}
-        <a href="{{ url_for(endpoint) }}" class="{{ 'active' if request.endpoint == endpoint }}">{{ label }}</a>
-        {% endfor %}
+{% set role = session.get('role') %}
+{% macro flashes() %}
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% for category, message in messages %}
+    <div class="flash {{ 'flash-success' if category == 'success' }}">{{ message }}</div>
+    {% endfor %}
+  {% endwith %}
+{% endmacro %}
+{% if role %}
+{% set menus = {
+  'patient': [('patient.home', 'Dashboard', 'home'), ('booking.book', 'Book a visit', 'calendar-plus'), ('patient.history', 'My history', 'clock'), ('patient.profile', 'Profile', 'user')],
+  'doctor': [('doctor.home', 'Today', 'calendar'), ('doctor.patients', 'Patients', 'users'), ('emergency.board', 'Emergency', 'siren')],
+  'receptionist': [('reception.home', 'Patients', 'users'), ('reception.new_patient', 'New patient', 'user-plus'), ('emergency.board', 'Emergency', 'siren'), ('staff.my_attendance', 'Attendance', 'check')],
+  'nurse': [('emergency.board', 'Emergency', 'siren'), ('beds.board', 'Beds', 'bed'), ('staff.my_attendance', 'Attendance', 'check')],
+  'pharmacist': [('pharmacy.medicines', 'Medicines', 'pill'), ('pharmacy.supplies', 'Supplies', 'box'), ('staff.my_attendance', 'Attendance', 'check')],
+  'admin': [('admin.home', 'Dashboard', 'home'), ('hospital.doctors', 'Doctors', 'stethoscope'), ('hospital.departments', 'Departments', 'building'), ('staff.index', 'Staff', 'users'), ('beds.board', 'Beds', 'bed'), ('pharmacy.medicines', 'Medicines', 'pill'), ('pharmacy.supplies', 'Supplies', 'box'), ('admin.audit', 'Audit log', 'shield')]
+} %}
+{% set search = {
+  'receptionist': ('reception.home', 'Search patients'),
+  'doctor': ('doctor.patients', 'Search my patients'),
+  'pharmacist': ('pharmacy.medicines', 'Search medicines'),
+  'admin': ('pharmacy.medicines', 'Search medicines')
+}.get(role) %}
+{% set initials = (session['name'] or '?').split() | map('first') | join | upper %}
+<body class="app">
+  <input type="checkbox" id="nav-toggle" class="nav-toggle" hidden>
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('auth.index') }}">{{ ui.logo() }}<span class="brand-text">HMS<small>Hospital Management</small></span></a>
+    <nav class="side-nav">
+      {% for endpoint, label, icon in menus[role] %}
+      <a href="{{ url_for(endpoint) }}" class="{{ 'active' if request.endpoint == endpoint }}" title="{{ label }}">{{ ui.icon(icon) }}<span>{{ label }}</span></a>
+      {% endfor %}
+      <a href="{{ url_for('notifications.index') }}" class="{{ 'active' if request.endpoint == 'notifications.index' }}" title="Notifications">{{ ui.icon('bell') }}<span>Notifications</span>{% if unread %}<span class="nav-badge">{{ unread }}</span>{% endif %}</a>
+    </nav>
+    <div class="side-user">
+      <span class="avatar avatar-sm">{{ initials[:2] }}</span>
+      <div class="side-user-text">
+        <div class="side-user-name">{{ session['name'] }}</div>
+        <div class="side-user-role">{{ role | capitalize }}</div>
       </div>
-      <div class="nav-user">
-        <a href="{{ url_for('notifications.index') }}">Notifications{% if unread %} <span class="nav-badge">{{ unread }}</span>{% endif %}</a>
-        <span>{{ session['name'] }}</span>
-        <span class="pill">{{ session['role'] | capitalize }}</span>
-        <a class="btn btn-outline" href="{{ url_for('auth.logout') }}">Log out</a>
+    </div>
+    <a class="side-logout" href="{{ url_for('auth.logout') }}">{{ ui.icon('logout', 16) }}<span>Log out</span></a>
+  </aside>
+  <label for="nav-toggle" class="nav-scrim" aria-hidden="true"></label>
+
+  <div class="main">
+    <header class="appbar">
+      <label for="nav-toggle" class="icon-btn hamburger" aria-label="Toggle menu">{{ ui.icon('menu') }}</label>
+      {% if search %}
+      <form class="appbar-search" method="get" action="{{ url_for(search[0]) }}">
+        {{ ui.icon('search', 16) }}
+        <input name="q" type="search" placeholder="{{ search[1] }}..." aria-label="{{ search[1] }}">
+      </form>
+      {% else %}
+      <div class="appbar-title">{{ self.title() }}</div>
+      {% endif %}
+      <a class="icon-btn bell" href="{{ url_for('notifications.index') }}" aria-label="Notifications">{{ ui.icon('bell') }}{% if unread %}<span class="bell-badge">{{ unread }}</span>{% endif %}</a>
+      <div class="appbar-user">
+        <span class="avatar avatar-sm">{{ initials[:2] }}</span>
+        <div><div class="appbar-user-name">{{ session['name'] }}</div><div class="appbar-user-role">{{ role | capitalize }}</div></div>
+      </div>
+    </header>
+
+    <main class="page">
+{% else %}
+<body class="public">
+  <div class="orbs" aria-hidden="true"><span class="orb orb-blue"></span><span class="orb orb-coral"></span></div>
+  <header class="pill-nav-wrap">
+    <nav class="pill-nav">
+      <a class="brand" href="{{ url_for('auth.index') }}">{{ ui.logo() }}HMS</a>
+      <div class="pill-nav-links">
+        <a href="{{ url_for('auth.index') }}#top">Home</a>
+        <a href="{{ url_for('auth.index') }}#modules">Modules</a>
+        <a href="{{ url_for('auth.index') }}#departments">Departments</a>
+        <a href="{{ url_for('auth.index') }}#contact">Contact</a>
+      </div>
+      <div class="pill-nav-actions">
+        <a class="btn btn-outline btn-small" href="{{ url_for('auth.login') }}">Sign in</a>
+        <a class="btn btn-small" href="{{ url_for('auth.register') }}">Book a visit</a>
       </div>
     </nav>
-    {% endif %}
-
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% for category, message in messages %}
-      <div class="flash {{ 'flash-success' if category == 'success' }}">{{ message }}</div>
-      {% endfor %}
-    {% endwith %}
-
-    {% block content %}{% endblock %}
-  </div>
+  </header>
+  <main class="public-page">
+{% endif %}
+      {% block topbar %}{% endblock %}
+      {{ flashes() }}
+      {% block content %}{% endblock %}
+    </main>
+  {% if role %}</div>{% endif %}
 
   <dialog id="confirm-dialog" class="modal">
     <div class="modal-icon">!</div>

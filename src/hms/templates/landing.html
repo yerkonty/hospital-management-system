@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}Welcome{% endblock %}
+
+{% block content %}
+{% import "_icons.html" as ui %}
+{% set modules = [
+  ('Patients', 'users', 'Registration, profiles and a full medical history behind one search box.', 'wide feature', ''),
+  ('Emergency', 'siren', 'Triage queue ordered by severity, then arrival. The next case is always on top, so nobody waits behind a small cut.', 'tall feature-coral', 'coral'),
+  ('Doctors', 'stethoscope', 'Working hours, rooms and daily schedules.', '', ''),
+  ('Appointments', 'calendar', 'Only free slots can be booked, so a doctor is never booked twice and a patient gets one visit per day.', 'wide', ''),
+  ('Beds', 'bed', 'Admit and discharge patients with live ward occupancy per department.', 'tall', ''),
+  ('Departments', 'building', 'Floors, rooms and wards.', '', 'green'),
+  ('Pharmacy', 'pill', 'Instant medicine search.', '', 'amber'),
+  ('Staff', 'check', 'Roles, check-in and attendance.', '', 'green'),
+  ('Inventory', 'box', 'Medical supplies with reorder levels and low-stock alerts.', 'wide', 'amber'),
+  ('Access control', 'shield', 'Six roles, each sees only its own pages. Every sign-in is audited.', 'wide', '')
+] %}
+
+<section class="hero" id="top">
+  <span class="badge-pill"><span class="pill pill-blue">New</span>Hospital Management System</span>
+  <h1>Calm care.<span class="accent">Clear records.</span></h1>
+  <p class="hero-sub">Appointments, emergency triage, beds and pharmacy in one quiet workspace for patients, doctors and staff.</p>
+  <div class="hero-actions">
+    <a class="btn" href="{{ url_for('auth.register') }}">Book a visit {{ ui.icon('arrow-right', 16) }}</a>
+    <a class="btn btn-outline" href="#modules">Explore modules</a>
+  </div>
+
+  <div class="float-cards" aria-hidden="true">
+    <div class="float-card fc-1">
+      <div class="fc-head"><span class="fc-icon">{{ ui.icon('calendar', 16) }}</span>Next patient</div>
+      <div class="fc-big">09:30</div>
+      <div class="fc-row"><span>Aziz Karimov, 34</span><span class="pill pill-blue">Cardiology</span></div>
+      <div class="fc-row"><span class="muted">Follow-up, blood pressure</span></div>
+    </div>
+    <div class="float-card fc-2">
+      <div class="fc-head"><span class="fc-icon coral">{{ ui.icon('siren', 16) }}</span>Emergency queue</div>
+      <div class="fc-row"><span>Chest pain</span><span class="sev sev-1">Resuscitation</span></div>
+      <div class="fc-row"><span>Fracture, left arm</span><span class="sev sev-3">Urgent</span></div>
+      <div class="fc-row"><span>High fever</span><span class="sev sev-4">Less urgent</span></div>
+      <div class="fc-row"><span>Small cut</span><span class="sev sev-5">Non-urgent</span></div>
+    </div>
+    <div class="float-card fc-3">
+      <div class="fc-head"><span class="fc-icon">{{ ui.icon('bed', 16) }}</span>Bed occupied</div>
+      <div class="fc-big">Ward 204 · B</div>
+      <div class="fc-row"><span class="muted">Admitted</span><span>Today, 08:10</span></div>
+      <div class="bar-track thin"><span class="bar" style="width: 72%"></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="landing-section" id="modules">
+  <div class="section-head">
+    <span class="badge-pill">Modules</span>
+    <h2>Everything a hospital day needs</h2>
+    <p>Ten modules on one PostgreSQL database, each built for the person who uses it.</p>
+  </div>
+  <div class="bento">
+    {% for name, icon, text, size, tone in modules %}
+    <div class="card {{ size }}">
+      <span class="tile-icon {{ tone }}">{{ ui.icon(icon, 20) }}</span>
+      <h3>{{ name }}</h3>
+      <p>{{ text }}</p>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="stat-strip">
+    <div class="card"><div class="stat-value">{{ counts.doctors }}</div><div class="stat-label">Doctors</div></div>
+    <div class="card"><div class="stat-value">{{ counts.departments }}</div><div class="stat-label">Departments</div></div>
+    <div class="card"><div class="stat-value">{{ counts.beds }}</div><div class="stat-label">Beds</div></div>
+    <div class="card"><div class="stat-value">{{ counts.patients }}</div><div class="stat-label">Patients</div></div>
+  </div>
+</section>
+
+<section class="landing-section" id="departments">
+  <div class="section-head">
+    <span class="badge-pill">Departments</span>
+    <h2>Find the right specialist</h2>
+    <p>Pick a department when you book. Only its doctors and their free times are shown.</p>
+  </div>
+  <div class="dept-grid">
+    {% for d in departments %}
+    <div class="card dept">
+      <span class="tile-icon">{{ ui.icon('building', 18) }}</span>
+      <div>
+        <div class="dept-name">{{ d.name }}</div>
+        <div class="muted small">{{ d.doctors }} doctor{{ 's' if d.doctors != 1 }}{% if d.floor is not none %} · floor {{ d.floor }}{% endif %}</div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="landing-section">
+  <div class="section-head">
+    <span class="badge-pill">How it works</span>
+    <h2>From booking to history</h2>
+  </div>
+  <div class="journey">
+    <div class="journey-step"><div class="journey-num">{{ ui.icon('calendar-plus', 22) }}</div><h3>Book</h3><p>Choose a department, a doctor and a free slot.</p></div>
+    <div class="journey-step"><div class="journey-num">{{ ui.icon('stethoscope', 22) }}</div><h3>Visit</h3><p>The doctor sees you in the queue of the day.</p></div>
+    <div class="journey-step"><div class="journey-num">{{ ui.icon('file', 22) }}</div><h3>Diagnosis</h3><p>Diagnosis and prescriptions are saved together.</p></div>
+    <div class="journey-step"><div class="journey-num">{{ ui.icon('clock', 22) }}</div><h3>History</h3><p>Every visit stays in your medical history.</p></div>
+  </div>
+</section>
+
+<section class="cta" id="contact">
+  <h2>Ready for your first visit?</h2>
+  <p>Create a patient account in a minute. Staff sign in with the account the hospital gave them.</p>
+  <div class="hero-actions">
+    <a class="btn" href="{{ url_for('auth.register') }}">Book a visit</a>
+    <a class="btn btn-outline" href="{{ url_for('auth.login') }}">Sign in</a>
+  </div>
+</section>
+
+<footer class="footer">
+  <a class="brand" href="#top">{{ ui.logo() }}HMS</a>
+  <span>Hospital Management System · university project · Flask and PostgreSQL</span>
+  <div class="footer-links">
+    <a href="#modules">Modules</a>
+    <a href="#departments">Departments</a>
+    <a href="{{ url_for('auth.login') }}">Sign in</a>
+  </div>
+</footer>
+{% endblock %}

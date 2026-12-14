@@ -1,5 +1,5 @@
 import os
-from datetime import date
+from datetime import date, datetime
 
 from dotenv import load_dotenv
 from flask import Flask, redirect, render_template, session, url_for
@@ -24,6 +24,12 @@ def unread_badge():
     if "user_id" not in session:
         return {"unread": 0}
     return {"unread": unread_count(session["role"], session["user_id"])}
+
+
+@app.template_global()
+def greeting():
+    hour = datetime.now().hour
+    return "Good morning" if hour < 12 else "Good afternoon" if hour < 18 else "Good evening"
 
 
 @app.template_filter("age")

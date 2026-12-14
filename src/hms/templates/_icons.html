@@ -1,0 +1,49 @@
+{% set paths = {
+  'home': '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v11h14V9"/><path d="M10 20v-6h4v6"/>',
+  'calendar': '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  'calendar-plus': '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/>',
+  'clock': '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  'user': '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  'user-plus': '<circle cx="10" cy="8" r="4"/><path d="M2 21c1.5-4 4.5-6 8-6 1.5 0 3 .4 4.2 1.1M19 14v6M16 17h6"/>',
+  'users': '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c1.2-3.5 3.8-5.5 7-5.5s5.8 2 7 5.5"/><path d="M15.5 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c1.8.8 3.1 2.6 4 5.2"/>',
+  'stethoscope': '<path d="M6 3v6a5 5 0 0 0 10 0V3"/><path d="M11 14v2a5 5 0 0 0 10 0v-2"/><circle cx="21" cy="12" r="2"/>',
+  'siren': '<path d="M6 18v-6a6 6 0 0 1 12 0v6"/><path d="M4 18h16v3H4zM12 2v2M4.2 5.2l1.4 1.4M19.8 5.2l-1.4 1.4"/>',
+  'bed': '<path d="M3 6v14M3 16h18v4M21 16v-4a3 3 0 0 0-3-3h-8v7"/><circle cx="6.5" cy="11.5" r="2"/>',
+  'pill': '<rect x="2.5" y="8.5" width="19" height="7" rx="3.5" transform="rotate(-45 12 12)"/><path d="m8.5 8.5 7 7"/>',
+  'box': '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+  'building': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 21v-4h6v4M9 7h2M13 7h2M9 11h2M13 11h2"/>',
+  'shield': '<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  'bell': '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  'logout': '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
+  'search': '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  'check': '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>',
+  'file': '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  'heart': '<path d="M12 20s-8-4.6-8-10.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 8 2.5C20 15.4 12 20 12 20z"/><path d="M8 12h2l1.5-2 2 4 1.5-2h1"/>',
+  'activity': '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+  'arrow-right': '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  'alert': '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',
+  'menu': '<path d="M4 7h16M4 12h16M4 17h16"/>'
+} %}
+
+{% macro icon(name, size=18) -%}
+<svg class="icon" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ paths[name] | safe }}</svg>
+{%- endmacro %}
+
+{% macro logo() -%}
+<span class="logo"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M9.5 3h5a1 1 0 0 1 1 1v5.5H21a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-5.5V20a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5.5H3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h5.5V4a1 1 0 0 1 1-1z"/></svg></span>
+{%- endmacro %}
+
+{% macro kpi(icon_name, tone, label, sub, trend='', trend_class='') -%}
+<div class="card kpi tone-{{ tone }}">
+  <span class="kpi-icon">{{ icon(icon_name, 24) }}</span>
+  <div class="kpi-body">
+    <div class="kpi-label">{{ label }}</div>
+    <div class="kpi-value">{{ caller() }}</div>
+    <div class="kpi-sub">{% if trend %}<span class="trend {{ trend_class }}">{{ trend }}</span> {% endif %}{{ sub }}</div>
+  </div>
+</div>
+{%- endmacro %}
+
+{% macro quick(href, icon_name, tone, label) -%}
+<a class="tone-{{ tone }}" href="{{ href }}"><span class="quick-icon">{{ icon(icon_name, 18) }}</span>{{ label }}{{ icon('arrow-right', 16) }}</a>
+{%- endmacro %}

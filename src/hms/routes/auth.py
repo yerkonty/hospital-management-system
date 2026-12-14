@@ -8,6 +8,7 @@ from hms import indexes
 from hms.forms import PATIENT_FIELDS, read_patient_form, validate_patient
 from hms.audit import audit
 from hms.queries import register_patient
+from hms.queries_hospital import department_overview, public_counts
 
 bp = Blueprint("auth", __name__)
 
@@ -32,7 +33,7 @@ def start_session(user_id, role, name, email):
 @bp.route("/")
 def index():
     if "user_id" not in session:
-        return redirect(url_for("auth.login"))
+        return render_template("landing.html", counts=public_counts(), departments=department_overview())
     return redirect(url_for(HOME[session["role"]]))
 
 

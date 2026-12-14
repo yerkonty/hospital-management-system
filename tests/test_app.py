@@ -820,7 +820,22 @@ def test_supply_alert():
         query("delete from supply where name = 'zz Test gloves'")
 
 
+def test_landing_page():
+    page = app.test_client().get("/")
+    assert page.status_code == 200, "a signed-out visitor sees the landing page"
+    html = page.get_data(as_text=True)
+    assert "Clear records." in html and 'href="/login"' in html and 'href="/register"' in html
+    doctors = query("select count(*) as n from doctor")[0]["n"]
+    assert f'<div class="stat-value">{doctors}</div>' in html, "landing shows the live doctor count"
+
+    for email, home in (("admin@hospital.uz", "/admin/"), ("patient1@mail.uz", "/patient/")):
+        response = sign_in(email).get("/")
+        assert response.status_code == 302 and response.headers["Location"].endswith(home),             f"signed-in {email} still goes to {home}"
+    print("Landing for visitors, role home for signed-in users: all tests passed")
+
+
 if __name__ == "__main__":
+    test_landing_page()
     test_roles_and_r6()
     test_t5_full_visit()
     test_slot_grid_and_one_visit_per_day()
