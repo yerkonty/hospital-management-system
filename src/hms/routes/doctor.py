@@ -8,6 +8,7 @@ from hms.access import require_role
 from hms.ds.hash_table import HashTable
 from hms.ds.min_heap import MinHeap
 from hms.notifications import notify
+from hms.queries_emergency import assigned_count
 from hms.queries import (VisitError, complete_visit, doctor_has_patient, doctor_patients,
                          doctor_schedule, group_visits, patient_history, visit_details,
                          visit_prescriptions)
@@ -37,7 +38,8 @@ def home():
 
     return render_template("doctor_home.html", day=day, today=date.today(),
                            prev_day=day - timedelta(days=1), next_day=day + timedelta(days=1),
-                           next_visit=next_visit, waiting=waiting, finished=finished)
+                           next_visit=next_visit, waiting=waiting, finished=finished,
+                           patient_count=len(doctor_patients(doctor_id)), emergency_count=assigned_count(doctor_id))
 
 
 def read_prescriptions(form):

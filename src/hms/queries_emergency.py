@@ -49,3 +49,8 @@ def doctors_for_assign():
         from doctor
         order by on_duty desc, full_name
     """)
+
+
+def assigned_count(doctor_id):
+    return query("select count(*) as n from emergency_case "
+                 "where doctor_id = %s and status = 'in_treatment'", (doctor_id,))[0]["n"]

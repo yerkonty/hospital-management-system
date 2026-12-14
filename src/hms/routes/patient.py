@@ -18,7 +18,9 @@ def home():
     upcoming = upcoming_visits(patient_id)
     visits = group_visits(patient_history(patient_id))
     last_visit = visits[0] if visits else None
-    return render_template("patient_home.html", upcoming=upcoming, last_visit=last_visit)
+    prescriptions = sum(len(visit["medicines"]) for visit in visits)
+    return render_template("patient_home.html", upcoming=upcoming, last_visit=last_visit, today=date.today(),
+                           completed=len(visits), prescriptions=prescriptions)
 
 
 @bp.route("/history")

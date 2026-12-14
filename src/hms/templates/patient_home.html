@@ -2,31 +2,33 @@
 {% block title %}Dashboard{% endblock %}
 
 {% block content %}
-<div class="page-head">
+{% import "_icons.html" as ui %}
+<div class="page-head page-hello">
   <div>
-    <h1>Hello, {{ session['name'].split()[0] }}</h1>
-    <p class="subtitle">
-      {% if upcoming %}You have {{ upcoming | length }} upcoming visit{{ 's' if upcoming | length > 1 }}
-      {% else %}You have no upcoming visits{% endif %}
-    </p>
+    <h1>Welcome, {{ session['name'] }}!</h1>
+    <p class="subtitle">{{ today.strftime('%A, %d %B %Y') }}</p>
   </div>
-  <a class="btn" href="{{ url_for('booking.book') }}">Book a visit</a>
+  <a class="btn" href="{{ url_for('booking.book') }}">{{ ui.icon('calendar-plus', 16) }} Book a visit</a>
 </div>
 
-<div class="grid grid-2">
-  <div>
-    <p class="section-title">Upcoming visits</p>
-    {% for visit in upcoming %}
-    <div class="card visit">
-      <div class="date-block">
-        <div class="day">{{ visit.appt_date.strftime('%b %d') }}</div>
-        <div class="time">{{ visit.appt_time.strftime('%H:%M') }}</div>
-      </div>
-      <div class="visit-body">
-        <div class="visit-title">{{ visit.doctor }}</div>
-        <div class="muted small">{{ visit.department }}{% if visit.reason %} · {{ visit.reason }}{% endif %}</div>
-      </div>
-      <div class="visit-actions">
+<div class="kpis">
+  {% call ui.kpi('calendar', 'blue', 'Upcoming visits', 'Booked and not yet seen') %}{{ upcoming | length }}{% endcall %}
+  {% call ui.kpi('check', 'green', 'Completed visits', 'With a diagnosis') %}{{ completed }}{% endcall %}
+  {% call ui.kpi('pill', 'orange', 'Prescriptions', 'Medicines prescribed') %}{{ prescriptions }}{% endcall %}
+  {% call ui.kpi('bell', 'purple', 'Notifications', 'Unread') %}{{ unread }}{% endcall %}
+</div>
+
+<div class="dash-grid">
+  <div class="card span-7">
+    <div class="card-head"><h2>Upcoming visits</h2><a class="view-all" href="{{ url_for('booking.book') }}">Book another &rarr;</a></div>
+    <ul class="list-rows">
+      {% for visit in upcoming %}
+      <li>
+        <span class="initial">{{ visit.appt_date.day }}<small>{{ visit.appt_date.strftime('%b') }}</small></span>
+        <div class="grow">
+          <div class="title">{{ visit.doctor }}</div>
+          <div class="muted small">{{ visit.department }} · {{ visit.appt_date.strftime('%a %d %b') }} {{ visit.appt_time.strftime('%H:%M') }}{% if visit.reason %} · {{ visit.reason }}{% endif %}</div>
+        </div>
         <span class="pill pill-blue">Booked</span>
         <form method="post" action="{{ url_for('patient.cancel', appointment_id=visit.appointment_id) }}"
               data-confirm-title="Cancel this visit?"
@@ -35,31 +37,38 @@
               data-confirm-cancel="No, keep it">
           <button class="link-btn" type="submit">Cancel</button>
         </form>
-      </div>
-    </div>
-    {% else %}
-    <div class="card empty">No upcoming visits. <a href="{{ url_for('booking.book') }}">Book one</a></div>
-    {% endfor %}
+      </li>
+      {% else %}
+      <li class="empty">No upcoming visits. <a href="{{ url_for('booking.book') }}">Book one</a></li>
+      {% endfor %}
+    </ul>
   </div>
 
-  <div>
-    <p class="section-title">Last visit</p>
-    <div class="card">
-      {% if last_visit %}
-      <div class="muted small">{{ last_visit.appt_date.strftime('%b %d, %Y') }} · {{ last_visit.doctor }}</div>
-      <div class="diagnosis">{{ last_visit.diagnosis_text }}</div>
-      {% if last_visit.medicines %}
-      <ul class="med-list">
-        {% for med in last_visit.medicines %}
-        <li><span>{{ med.name }}</span><span class="muted">{{ med.dosage }} · {{ med.days }} d</span></li>
-        {% endfor %}
-      </ul>
-      {% endif %}
-      <p class="small"><a href="{{ url_for('patient.history') }}">Full history</a></p>
-      {% else %}
-      <div class="empty">No completed visits yet</div>
-      {% endif %}
+  <div class="card span-5">
+    <div class="card-head"><h2>Quick actions</h2></div>
+    <div class="quick">
+      {{ ui.quick(url_for('booking.book'), 'calendar-plus', 'blue', 'Book a visit') }}
+      {{ ui.quick(url_for('patient.history'), 'file', 'green', 'My medical history') }}
+      {{ ui.quick(url_for('patient.profile'), 'user', 'purple', 'Edit profile') }}
+      {{ ui.quick(url_for('notifications.index'), 'bell', 'orange', 'Notifications') }}
     </div>
+  </div>
+
+  <div class="card span-12">
+    <div class="card-head"><h2>Last visit</h2><a class="view-all" href="{{ url_for('patient.history') }}">Full history &rarr;</a></div>
+    {% if last_visit %}
+    <div class="muted small">{{ last_visit.appt_date.strftime('%b %d, %Y') }} · {{ last_visit.doctor }} · {{ last_visit.department }}</div>
+    <div class="diagnosis">{{ last_visit.diagnosis_text }}</div>
+    {% if last_visit.medicines %}
+    <ul class="med-list">
+      {% for med in last_visit.medicines %}
+      <li><span>{{ med.name }}</span><span class="muted">{{ med.dosage }} · {{ med.days }} d</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% else %}
+    <div class="empty">No completed visits yet</div>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

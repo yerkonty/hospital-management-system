@@ -339,18 +339,6 @@ def update_patient(patient_id, full_name, birth_date, gender, phone, email, pass
 
 # ---------- admin ----------
 
-def month_stats():
-    rows = query("""
-        select count(*) as total,
-               count(*) filter (where status = 'completed') as completed,
-               count(*) filter (where status = 'booked')    as booked,
-               count(*) filter (where status = 'cancelled') as cancelled
-        from appointment
-        where date_trunc('month', appt_date) = date_trunc('month', current_date)
-    """)
-    return rows[0]
-
-
 def update_stock(medicine_id, stock_qty):
     # no python check for negative numbers on purpose: the check constraint
     # stock_qty >= 0 in the database rejects them (R4).
@@ -376,3 +364,54 @@ if __name__ == "__main__":
     print("Q1", free_slots(1, "2026-12-05"))
     print("Q3", patient_history(5))
     print("Q5", low_stock())
+
+def admin_kpis():
+    return query("""
+        select (select count(*) from patient) as patients,
+               (select count(*) from appointment
+                 where appt_date = current_date and status <> 'cancelled') as appointments_today,
+               (select count(*) from appointment
+                 where appt_date = current_date - 1 and status <> 'cancelled') as appointments_yesterday,
+               (select count(*) from attendance where work_date = current_date) as checked_in,
+               (select count(*) from staff where is_active) as active_staff,
+               (select count(*) from emergency_case where status = 'waiting') as emergency_waiting
+    """)[0]
+
+
+def appointments_per_day(days=14):
+    # generate_series keeps days without visits as zero bars.
+    return query("""
+        select current_date - g.i as day, count(a.appointment_id) as visits
+        from generate_series(0, %s - 1) as g(i)
+        left join appointment a
+               on a.appt_date = current_date - g.i
+              and a.status <> 'cancelled'
+        group by g.i
+        order by day
+    """, (days,))
+
+
+def appointments_today(limit=8):
+    return query("""
+        select a.appt_time, a.status, p.full_name as patient,
+               d.full_name as doctor, dep.name as department
+        from appointment a
+        join patient p      on p.patient_id = a.patient_id
+        join doctor d       on d.doctor_id = a.doctor_id
+        join department dep on dep.department_id = d.department_id
+        where a.appt_date = current_date and a.status <> 'cancelled'
+        order by a.status = 'completed', a.appt_time
+        limit %s
+    """, (limit,))
+
+
+def emergency_waiting_by_severity():
+    return query("""
+        select s.severity, count(c.case_id) as waiting
+        from generate_series(1, 5) as s(severity)
+        left join emergency_case c
+               on c.severity = s.severity
+              and c.status = 'waiting'
+        group by s.severity
+        order by s.severity
+    """)

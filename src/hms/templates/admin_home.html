@@ -2,50 +2,125 @@
 {% block title %}Dashboard{% endblock %}
 
 {% block content %}
-<h1>Dashboard</h1>
-<p class="subtitle">{{ month.strftime('%B %Y') }}</p>
+{% import "_icons.html" as ui %}
+{% set sev_colors = {1: '#e11d48', 2: '#f43f5e', 3: '#f59e0b', 4: '#2563eb', 5: '#16a34a'} %}
+{% set bed_pct = (beds.occupied / beds.total * 100) if beds.total else 0 %}
+{% set diff = kpis.appointments_today - kpis.appointments_yesterday %}
 
-<div class="grid grid-4">
-  <div class="card"><div class="stat-label">Visits this month</div><div class="stat-value">{{ stats.total }}</div></div>
-  <div class="card"><div class="stat-label">Completed</div><div class="stat-value">{{ stats.completed }}</div></div>
-  <div class="card"><div class="stat-label">Booked</div><div class="stat-value">{{ stats.booked }}</div></div>
-  <div class="card"><div class="stat-label">Low-stock medicines</div>
-    <div class="stat-value {{ 'text-red' if low_count }}">{{ low_count }}</div></div>
-</div>
-
-<div class="card section">
-  <div class="page-head">
-    <p class="section-title">Beds</p>
-    <a class="small" href="{{ url_for('beds.board') }}">Bed board</a>
+<div class="page-head page-hello">
+  <div>
+    <h1>{{ greeting() }}, {{ session['name'].split()[0] }}!</h1>
+    <p class="subtitle">{{ month.strftime('%A, %d %B %Y') }}</p>
   </div>
-  {% set pct = (beds.occupied / beds.total * 100) if beds.total else 0 %}
-  <div class="bar-row">
-    <span class="bar-label">{{ beds.occupied }} / {{ beds.total }} occupied</span>
-    <span class="bar-track"><span class="bar {{ 'bar-red' if pct >= 90 else 'bar-orange' if pct >= 70 }}" style="width: {{ pct | round(1) }}%"></span></span>
-    <span class="bar-value">{{ pct | round | int }}%</span>
+  <div class="hero-actions">
+    <a class="btn btn-outline" href="{{ url_for('admin.audit') }}">{{ ui.icon('shield', 16) }} Audit log</a>
+    <a class="btn" href="{{ url_for('hospital.new_doctor') }}">{{ ui.icon('user-plus', 16) }} Add doctor</a>
   </div>
 </div>
 
-<div class="grid grid-2 section">
-  <div class="card">
-    <p class="section-title">Visits per department</p>
-    {% for row in by_department %}
-    <div class="bar-row">
-      <span class="bar-label">{{ row.department }}</span>
-      <span class="bar-track"><span class="bar" style="width: {{ (row.visits / max_visits * 100) | round(1) }}%"></span></span>
-      <span class="bar-value">{{ row.visits }}</span>
+<div class="kpis kpis-3">
+  {% call ui.kpi('users', 'blue', 'Total patients', 'Registered') %}{{ kpis.patients }}{% endcall %}
+  {% call ui.kpi('calendar', 'purple', 'Appointments today', kpis.appointments_yesterday ~ ' yesterday',
+                 ('+' if diff > 0 else '') ~ diff, 'up' if diff > 0 else 'down' if diff < 0 else '') %}{{ kpis.appointments_today }}{% endcall %}
+  {% call ui.kpi('check', 'green', 'Staff checked in', 'Of active staff today') %}{{ kpis.checked_in }}<small> / {{ kpis.active_staff }}</small>{% endcall %}
+  {% call ui.kpi('bed', 'teal', 'Beds occupied', (beds.total - beds.occupied) ~ ' free now') %}{{ beds.occupied }}<small> / {{ beds.total }}</small>{% endcall %}
+  {% call ui.kpi('siren', 'red', 'Emergency waiting', 'Not yet assigned') %}{{ kpis.emergency_waiting }}{% endcall %}
+  {% call ui.kpi('pill', 'orange', 'Low stock', 'Medicines + supplies') %}{{ low_count }}<small> + {{ low_supplies }}</small>{% endcall %}
+</div>
+
+<div class="dash-grid">
+  <div class="card span-8">
+    <div class="card-head"><h2>Appointments per day</h2><span class="pill">Last 14 days</span></div>
+    {% set top = max_day %}
+    <svg class="chart" viewBox="0 0 600 220" role="img" aria-label="Appointments per day, last 14 days">
+      {% for t in [0, 0.5, 1] %}
+      {% set y = 190 - t * 170 %}
+      <line class="grid-line" x1="32" x2="596" y1="{{ y }}" y2="{{ y }}"/>
+      <text x="24" y="{{ y + 4 }}" text-anchor="end">{{ (top * t) | round | int }}</text>
+      {% endfor %}
+      {% for row in per_day %}
+      {% set h = row.visits / top * 170 %}
+      {% set x = 32 + loop.index0 * 40 + 9 %}
+      <rect x="{{ x }}" y="{{ 190 - h }}" width="22" height="{{ h }}" rx="6" fill="{{ '#2563eb' if loop.last else '#bcd0fb' }}"><title>{{ row.day.strftime('%d %b') }}: {{ row.visits }}</title></rect>
+      {% if loop.last or row.visits == top %}<text x="{{ x + 11 }}" y="{{ 184 - h }}" text-anchor="middle" style="fill:#111827;font-weight:600">{{ row.visits }}</text>{% endif %}
+      <text x="{{ x + 11 }}" y="210" text-anchor="middle">{{ 'Today' if loop.last else row.day.strftime('%d') }}</text>
+      {% endfor %}
+    </svg>
+  </div>
+
+  <div class="card span-4 donut-card">
+    <div class="card-head"><h2>Bed occupancy</h2><a class="view-all" href="{{ url_for('beds.board') }}">Beds board &rarr;</a></div>
+    {% set c = 2 * 3.14159 * 54 %}
+    <div class="donut-wrap">
+      <svg width="150" height="150" viewBox="0 0 140 140" role="img" aria-label="Bed occupancy {{ bed_pct | round | int }}%">
+        <circle cx="70" cy="70" r="54" fill="none" stroke="#eef3fe" stroke-width="16"/>
+        <circle cx="70" cy="70" r="54" fill="none" stroke="{{ '#f43f5e' if bed_pct >= 90 else '#f59e0b' if bed_pct >= 70 else '#2563eb' }}" stroke-width="16"
+                stroke-linecap="round" stroke-dasharray="{{ c * bed_pct / 100 }} {{ c }}" transform="rotate(-90 70 70)"/>
+        <text x="70" y="70" text-anchor="middle" style="font-family:inherit;font-size:24px;font-weight:700;fill:#111827">{{ bed_pct | round | int }}%</text>
+        <text x="70" y="90" text-anchor="middle" style="font-family:inherit;font-size:11px;fill:#6b7280">occupied</text>
+      </svg>
+      <ul class="legend">
+        <li><i style="background:#2563eb"></i>Occupied <strong>{{ beds.occupied }}</strong></li>
+        <li><i style="background:#eef3fe;border:1px solid #bcd0fb"></i>Free <strong>{{ beds.total - beds.occupied }}</strong></li>
+        <li class="muted">{{ beds.total }} beds in total</li>
+      </ul>
     </div>
+  </div>
+
+  <div class="card span-7">
+    <div class="card-head"><h2>Visits per department</h2><span class="pill">{{ month.strftime('%B') }}</span></div>
+    {% if by_department %}
+    {% set rows_h = by_department | length * 34 %}
+    <svg class="chart" viewBox="0 0 560 {{ rows_h }}" role="img" aria-label="Visits per department this month">
+      {% for row in by_department %}
+      {% set y = loop.index0 * 34 %}
+      {% set w = row.visits / max_visits * 380 %}
+      <text x="0" y="{{ y + 17 }}" style="fill:#111827;font-size:12.5px">{{ row.department }}</text>
+      <rect x="130" y="{{ y + 6 }}" width="380" height="16" rx="8" fill="#f4f4f2"/>
+      <rect x="130" y="{{ y + 6 }}" width="{{ [w, 16] | max }}" height="16" rx="8" fill="{{ '#2563eb' if loop.first else '#7ea3f7' }}"/>
+      <text x="556" y="{{ y + 18 }}" text-anchor="end" style="fill:#111827;font-weight:600;font-size:12.5px">{{ row.visits }}</text>
+      {% endfor %}
+    </svg>
     {% else %}
     <div class="empty">No visits this month</div>
-    {% endfor %}
-    <p class="muted small">Query Q4: group by department and month, cancelled visits excluded.</p>
+    {% endif %}
+    <p class="card-foot">Query Q4: group by department and month, cancelled visits excluded.</p>
   </div>
 
-  <div class="card">
-    <div class="page-head">
-      <p class="section-title">Running out soon</p>
-      <a class="small" href="{{ url_for('pharmacy.medicines', low=1) }}">All low stock</a>
-    </div>
+  <div class="card span-5">
+    <div class="card-head"><h2>Emergency waiting</h2><a class="view-all" href="{{ url_for('emergency.board') }}">Triage board &rarr;</a></div>
+    {% set em_top = [emergency | map(attribute='waiting') | max, 1] | max %}
+    <svg class="chart" viewBox="0 0 320 170" role="img" aria-label="Emergency cases waiting by severity">
+      <line class="grid-line" x1="0" x2="320" y1="130" y2="130"/>
+      {% for row in emergency %}
+      {% set h = row.waiting / em_top * 100 %}
+      {% set x = 12 + loop.index0 * 62 %}
+      <rect x="{{ x }}" y="{{ 130 - [h, 3] | max }}" width="48" height="{{ [h, 3] | max }}" rx="8" fill="{{ sev_colors[row.severity] }}" opacity="{{ 1 if row.waiting else 0.25 }}"/>
+      <text x="{{ x + 24 }}" y="{{ 122 - h }}" text-anchor="middle" style="fill:#111827;font-weight:600;font-size:13px">{{ row.waiting }}</text>
+      <text x="{{ x + 24 }}" y="148" text-anchor="middle" style="fill:#111827;font-weight:600">{{ row.severity }}</text>
+      <text x="{{ x + 24 }}" y="163" text-anchor="middle">{{ severity[row.severity][0].split()[0] if row.severity != 1 else 'Resus.' }}</text>
+      {% endfor %}
+    </svg>
+    <p class="card-foot">ESI severity 1 is the most urgent.</p>
+  </div>
+
+  <div class="card span-7">
+    <div class="card-head"><h2>Appointments today</h2><span class="pill pill-blue">{{ kpis.appointments_today }} booked</span></div>
+    <ul class="list-rows">
+      {% for a in today_list %}
+      <li>
+        <span class="time-chip">{{ a.appt_time.strftime('%H:%M') }}</span>
+        <div class="grow"><div class="title">{{ a.patient }}</div><div class="muted small">{{ a.doctor }} · {{ a.department }}</div></div>
+        <span class="pill {{ 'pill-green' if a.status == 'completed' else 'pill-blue' }}">{{ a.status | capitalize }}</span>
+      </li>
+      {% else %}
+      <li class="empty">No appointments today</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="card span-5">
+    <div class="card-head"><h2>Running out soon</h2><a class="view-all" href="{{ url_for('pharmacy.medicines', low=1) }}">All low stock &rarr;</a></div>
     {% for m in lowest %}
     <div class="stock-row">
       <div class="stock-head">
@@ -56,26 +131,44 @@
         style="width: {{ [m.stock_qty / low_limit * 100, 100] | min | round(1) }}%"></span></span>
     </div>
     {% endfor %}
-    <p class="muted small">Top {{ lowest | length }} popped from a min-heap keyed by stock.</p>
     <p class="small"><a href="{{ url_for('pharmacy.supplies', low=1) }}">Low medical supplies</a>: <strong class="{{ 'text-red' if low_supplies }}">{{ low_supplies }}</strong></p>
+    <p class="card-foot">Top {{ lowest | length }} popped from a min-heap keyed by stock.</p>
   </div>
-</div>
 
-<div class="card section">
-  <p class="section-title">Doctor workload · completed visits in the last 30 days</p>
-  <table>
-    <thead><tr><th>Rank</th><th>Doctor</th><th>Specialization</th><th class="right">Completed</th></tr></thead>
-    <tbody>
-      {% for d in workload %}
-      <tr>
-        <td><span class="rank">{{ d.place }}</span></td>
-        <td>{{ d.full_name }}</td>
-        <td class="muted">{{ d.specialization }}</td>
-        <td class="right">{{ d.completed_visits }}</td>
-      </tr>
+  <div class="card span-7">
+    <div class="card-head"><h2>Doctor workload</h2><span class="pill">Completed, last 30 days</span></div>
+    <table>
+      <thead><tr><th>Rank</th><th>Doctor</th><th>Specialization</th><th class="right">Completed</th></tr></thead>
+      <tbody>
+        {% for d in workload %}
+        <tr>
+          <td><span class="rank rank-{{ d.place }}">{{ d.place }}</span></td>
+          <td>{{ d.full_name }}</td>
+          <td class="muted">{{ d.specialization }}</td>
+          <td class="right"><strong>{{ d.completed_visits }}</strong></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="card-foot">Query Q6: left join keeps doctors with zero visits, rank() gives equal places to ties.</p>
+  </div>
+
+  <div class="card span-5">
+    <div class="card-head"><h2>Recent activity</h2><a class="view-all" href="{{ url_for('admin.audit') }}">Audit log &rarr;</a></div>
+    <ul class="list-rows">
+      {% for r in audit_rows %}
+      <li>
+        <span class="tile-icon {{ 'coral' if 'failed' in r.action }}" style="width:32px;height:32px;border-radius:10px">{{ ui.icon('shield' if 'sign' in r.action else 'activity', 16) }}</span>
+        <div class="grow">
+          <div class="title">{{ r.action | replace('_', ' ') | capitalize }}</div>
+          <div class="muted small">{{ r.actor_name or r.details or 'anonymous' }}{% if r.actor_role %} · {{ r.actor_role }}{% endif %}</div>
+        </div>
+        <span class="muted small">{{ r.at.strftime('%d %b %H:%M') }}</span>
+      </li>
+      {% else %}
+      <li class="empty">No activity yet</li>
       {% endfor %}
-    </tbody>
-  </table>
-  <p class="muted small">Query Q6: left join keeps doctors with zero visits, rank() gives equal places to ties.</p>
+    </ul>
+  </div>
 </div>
 {% endblock %}
