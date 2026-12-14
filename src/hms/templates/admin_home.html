@@ -137,7 +137,7 @@
 
   <div class="card span-7">
     <div class="card-head"><h2>Doctor workload</h2><span class="pill">Completed, last 30 days</span></div>
-    <table>
+    <div class="table-scroll"><table>
       <thead><tr><th>Rank</th><th>Doctor</th><th>Specialization</th><th class="right">Completed</th></tr></thead>
       <tbody>
         {% for d in workload %}
@@ -149,7 +149,7 @@
         </tr>
         {% endfor %}
       </tbody>
-    </table>
+    </table></div>
     <p class="card-foot">Query Q6: left join keeps doctors with zero visits, rank() gives equal places to ties.</p>
   </div>
 

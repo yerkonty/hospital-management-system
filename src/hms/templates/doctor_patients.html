@@ -2,16 +2,21 @@
 {% block title %}My patients{% endblock %}
 
 {% block content %}
-<h1>My patients</h1>
-<p class="subtitle">{{ patients | length }} patient{{ 's' if patients | length != 1 }} with visits to you</p>
+{% import "_icons.html" as ui %}
+<div class="page-head">
+  <div>
+    <h1>My patients</h1>
+    <p class="subtitle">{{ patients | length }} patient{{ 's' if patients | length != 1 }} with visits to you</p>
+  </div>
+</div>
 
-<form class="search-bar" method="get">
-  <input class="input" name="q" value="{{ q }}" placeholder="Search by first or last name" autofocus>
-  <button class="btn" type="submit">Search</button>
-  {% if q %}<a class="btn btn-outline" href="{{ url_for('doctor.patients') }}">Clear</a>{% endif %}
-</form>
-
-<div class="card table-card">
+<div class="card list-card">
+  <form class="toolbar" method="get">
+    <div class="search-field">{{ ui.icon('search', 16) }}<input class="input" name="q" value="{{ q }}" placeholder="Search by first or last name" aria-label="Search patients" autofocus></div>
+    <button class="btn btn-outline btn-small" type="submit">Search</button>
+    {% if q %}<a class="btn btn-outline btn-small" href="{{ url_for('doctor.patients') }}">Clear</a>{% endif %}
+  </form>
+  <div class="table-scroll">
   <table>
     <thead><tr><th>Name</th><th>Age</th><th>Phone</th><th>Visits</th><th>Last visit</th><th>Next visit</th></tr></thead>
     <tbody>
@@ -29,5 +34,6 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% endblock %}

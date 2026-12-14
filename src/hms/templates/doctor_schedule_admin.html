@@ -15,7 +15,9 @@
   </div>
 </div>
 
-<div class="card table-card">
+<div class="card list-card">
+  <div class="toolbar"><h2>Visits</h2></div>
+  <div class="table-scroll">
   <table>
     <thead><tr><th>Time</th><th>Patient</th><th>Age</th><th>Reason</th><th>Status</th></tr></thead>
     <tbody>
@@ -32,6 +34,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 <p><a class="btn btn-outline" href="{{ url_for('hospital.doctors') }}">Back to doctors</a></p>
 {% endblock %}

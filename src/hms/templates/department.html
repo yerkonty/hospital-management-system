@@ -19,8 +19,9 @@
   <div class="form-actions"><button class="btn" type="submit">Save department</button></div>
 </form>
 
-<p class="section-title">Rooms</p>
-<div class="card table-card">
+<div class="card list-card">
+  <div class="toolbar"><h2>Rooms</h2></div>
+  <div class="table-scroll">
   <table>
     <thead><tr><th>Room</th><th>Type</th><th>Doctor</th><th>Beds</th><th></th></tr></thead>
     <tbody>
@@ -46,6 +47,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 
 <form class="card form-card" method="post">

@@ -9,7 +9,7 @@
   </div>
 </div>
 
-<div class="grid grid-2-equal">
+<div class="grid grid-2-equal ward-grid">
   {% for w in wards %}
   {% set total = w.beds | length %}
   <div class="card">
@@ -23,14 +23,15 @@
         style="width: {{ (w.occupied / total * 100) | round(1) }}%"></span></span>
       <span class="bar-value">{{ w.occupied }}/{{ total }}</span>
     </div>
-    <div class="grid grid-3 section">
+    <div class="bed-grid">
       {% for b in w.beds %}
-      <div class="card">
-        <div class="stat-label">Bed {{ b.bed_no }}</div>
+      <div class="bed {{ 'bed-occupied' if b.admission_id else 'bed-free' }}">
+        <div class="bed-no">Bed {{ b.bed_no }}</div>
         {% if b.admission_id %}
         <span class="pill pill-red">Occupied</span>
-        <p><strong>{{ b.patient }}</strong></p>
-        <p class="muted small">Since {{ b.admitted_at.strftime('%d.%m %H:%M') }}{% if b.doctor %} · {{ b.doctor }}{% endif %}</p>
+        <div class="bed-name" title="{{ b.patient }}">{{ b.patient }}</div>
+        <div class="bed-meta">Since {{ b.admitted_at.strftime('%d.%m %H:%M') }}</div>
+        {% if b.doctor %}<div class="bed-meta" title="{{ b.doctor }}">{{ b.doctor }}</div>{% endif %}
         {% if session['role'] == 'nurse' %}
         <form method="post" action="{{ url_for('beds.discharge', admission_id=b.admission_id) }}"
               data-confirm-title="Discharge this patient?"
@@ -43,7 +44,7 @@
         {% else %}
         <span class="pill pill-green">Free</span>
         {% if session['role'] == 'nurse' %}
-        <p><a class="btn btn-outline btn-small" href="{{ url_for('beds.admit_form', bed_id=b.bed_id) }}">Admit patient</a></p>
+        <a class="btn btn-outline btn-small" href="{{ url_for('beds.admit_form', bed_id=b.bed_id) }}">Admit patient</a>
         {% endif %}
         {% endif %}
       </div>
@@ -55,8 +56,9 @@
   {% endfor %}
 </div>
 
-<p class="section-title">Recent discharges</p>
-<div class="card table-card">
+<div class="card list-card section">
+  <div class="toolbar"><h2>Recent discharges</h2></div>
+  <div class="table-scroll">
   <table>
     <thead><tr><th>Patient</th><th>Bed</th><th>Admitted</th><th>Discharged</th></tr></thead>
     <tbody>
@@ -72,6 +74,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 <p class="muted small">A bed is occupied while an admission without a discharge time exists. Two unique indexes keep one patient per bed and one bed per patient.</p>
 {% endblock %}

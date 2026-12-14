@@ -2,25 +2,42 @@
 {% block title %}Patients{% endblock %}
 
 {% block content %}
-<div class="page-head">
+{% import "_icons.html" as ui %}
+<div class="page-head page-hello">
   <div>
-    <h1>Patients</h1>
-    <p class="subtitle">Search by first or last name. Results appear as you type.</p>
+    <h1>{{ greeting() }}, {{ session['name'] }}!</h1>
+    <p class="subtitle">{{ today.strftime('%A, %d %B %Y') }}</p>
   </div>
-  <a class="btn" href="{{ url_for('reception.new_patient') }}">+ New patient</a>
+  <a class="btn" href="{{ url_for('reception.new_patient') }}">{{ ui.icon('user-plus', 16) }} New patient</a>
 </div>
 
-<form class="search-bar" method="get">
-  <input class="input" id="patient-search" name="q" value="{{ q }}" autocomplete="off"
-         placeholder="e.g. Kar or Joseph Cl" autofocus>
-  <noscript><button class="btn" type="submit">Search</button></noscript>
-</form>
-<p class="muted small" id="search-caption">
-  {% if q %}Results for “{{ q }}”{% else %}Recently registered patients{% endif %}
-  · prefix search in a trie, no database query per key press
-</p>
+<div class="kpis">
+  {% call ui.kpi('users', 'blue', 'Patients', 'Registered in total') %}{{ kpis.patients }}{% endcall %}
+  {% call ui.kpi('calendar', 'green', 'Appointments', 'Booked for today') %}{{ kpis.appointments_today }}{% endcall %}
+  {% call ui.kpi('siren', 'red', 'Emergency', 'Cases waiting') %}{{ kpis.emergency_waiting }}{% endcall %}
+</div>
 
-<div class="card table-card">
+<div class="card dash-section">
+  <div class="card-head"><h2>Quick actions</h2></div>
+  <div class="quick quick-row">
+    {{ ui.quick(url_for('reception.new_patient'), 'user-plus', 'blue', 'Register a patient') }}
+    {{ ui.quick(url_for('emergency.board'), 'siren', 'red', 'Emergency board') }}
+    {{ ui.quick(url_for('staff.my_attendance'), 'check', 'green', 'My attendance') }}
+    {{ ui.quick(url_for('notifications.index'), 'bell', 'orange', 'Notifications') }}
+  </div>
+</div>
+
+<div class="card list-card">
+  <form class="toolbar" method="get">
+    <div class="search-field">{{ ui.icon('search', 16) }}<input class="input" id="patient-search" name="q" value="{{ q }}" autocomplete="off"
+           placeholder="Search patients, e.g. Kar or Joseph Cl" aria-label="Search patients"></div>
+    <p class="muted small" id="search-caption" style="margin:0">
+      {% if q %}Results for “{{ q }}”{% else %}Recently registered patients{% endif %}
+      · prefix search in a trie
+    </p>
+    <noscript><button class="btn" type="submit">Search</button></noscript>
+  </form>
+  <div class="table-scroll">
   <table>
     <thead><tr><th>Name</th><th>Date of birth</th><th>Phone</th><th>Email</th><th></th></tr></thead>
     <tbody id="patient-rows">
@@ -40,6 +57,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 
 <script src="{{ url_for('static', filename='search.js') }}"></script>

@@ -16,7 +16,9 @@
   {% endif %}
 </div>
 
-<div class="card table-card">
+<div class="card list-card">
+  <div class="toolbar"><h2>Last 14 days</h2></div>
+  <div class="table-scroll">
   <table>
     <thead><tr><th>Date</th><th>Check in</th><th>Check out</th></tr></thead>
     <tbody>
@@ -31,5 +33,6 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% endblock %}

@@ -2,6 +2,7 @@
 {% block title %}Admit patient{% endblock %}
 
 {% block content %}
+{% import "_icons.html" as ui %}
 <div class="page-head">
   <div>
     <h1>Admit to {{ bed.room_no }} bed {{ bed.bed_no }}</h1>
@@ -10,13 +11,17 @@
   <a class="btn btn-outline" href="{{ url_for('beds.board') }}">Back to beds</a>
 </div>
 
-<form class="search-bar" method="get">
-  <input class="input" name="q" value="{{ q }}" placeholder="Patient name" autofocus>
-  <button class="btn" type="submit">Search</button>
-</form>
+<div class="card list-card">
+  <form class="toolbar" method="get">
+    <div class="search-field">{{ ui.icon('search', 16) }}<input class="input" name="q" value="{{ q }}" placeholder="Patient name" aria-label="Patient name" autofocus></div>
+    <button class="btn btn-small" type="submit">Search</button>
+  </form>
+</div>
 
 {% if q %}
-<div class="card table-card">
+<div class="card list-card">
+  <div class="toolbar"><h2>Matching patients</h2></div>
+  <div class="table-scroll">
   <table>
     <thead><tr><th>Patient</th><th>Phone</th><th>Admission</th></tr></thead>
     <tbody>
@@ -42,6 +47,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% endif %}
 {% endblock %}

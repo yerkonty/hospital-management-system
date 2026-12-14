@@ -9,7 +9,7 @@ from hms.access import require_role
 from hms.audit import audit
 from hms.forms import PATIENT_FIELDS, read_patient_form, save_patient_edit, validate_patient
 from hms.notifications import notify
-from hms.queries import recent_patients, register_patient
+from hms.queries import admin_kpis, recent_patients, register_patient
 
 bp = Blueprint("reception", __name__, url_prefix="/reception")
 
@@ -19,7 +19,7 @@ def home():
     require_role("receptionist")
     text = request.args.get("q", "").strip()
     patients = indexes.search_patients(text, limit=20) if text else recent_patients()
-    return render_template("reception_home.html", patients=patients, q=text)
+    return render_template("reception_home.html", patients=patients, q=text, kpis=admin_kpis(), today=date.today())
 
 
 @bp.route("/patients/new", methods=["GET", "POST"])
