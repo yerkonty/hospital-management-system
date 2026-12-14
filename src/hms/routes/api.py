@@ -8,7 +8,7 @@ bp = Blueprint("api", __name__, url_prefix="/api")
 
 @bp.route("/medicines")
 def medicines():
-    require_role("doctor", "admin")
+    require_role("doctor", "admin", "pharmacist")
     found = indexes.search_medicines(request.args.get("q", ""))
     return jsonify([
         {"id": m["medicine_id"], "name": m["name"], "form": m["form"], "stock": m["stock_qty"]}

@@ -183,6 +183,14 @@ where complaint = 'test';
 \echo '===== supply: stock_qty = -1 (expect check violation) ====='
 insert into supply (name, unit, stock_qty) values ('Test supply', 'box', -1);
 
+\echo '===== R19: supply crosses its reorder level (expect success) ====='
+insert into supply (name, unit, stock_qty, reorder_level) values ('Test supply', 'box', 12, 10);
+update supply set stock_qty = 9 where name = 'Test supply';
+update supply set stock_qty = 8 where name = 'Test supply';
+\echo '===== R19: low_stock notifications for Test supply (expect one per active pharmacist and admin, none repeated) ====='
+select count(*) as notifications, (select count(*) from staff where role in ('pharmacist', 'admin') and is_active) as expected
+from notification where kind = 'low_stock' and message like 'Test supply%';
+
 \echo '===== R18a: notification for a patient and a doctor at once (expect check violation) ====='
 insert into notification (patient_id, doctor_id, kind, message)
 values (:patient_id, :doctor_id, 'booked', 'two recipients');

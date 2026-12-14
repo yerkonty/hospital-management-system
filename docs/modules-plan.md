@@ -524,6 +524,8 @@ Notation: `Q name(args) -> returns`. Routes as `METHOD url blueprint.endpoint [r
 
 ### M7 Pharmacy: processing prescriptions (batch 7)
 
+_Scope change: prescription dispensing was cut by the team; M7 is a medicine stock overview._
+
 - Modelling decision: quantity lives on `prescription` (one line = one medicine for one visit), entered by the doctor in packs. Dispensing works per visit (all lines of one `diagnosis_id`) and is all or nothing.
 - Doctor side: `visit.js` adds a "Qty" number cell (`name="quantity"`, min 1, max 100, default 1) between dosage and days, and `visit.html` gets the matching header. `doctor.read_prescriptions` reads `form.getlist("quantity")` by index and treats a missing value as 1, so the existing T5 post without quantity still passes; outside 1..100 it raises `VisitError`. `queries.complete_visit` inserts `quantity`. After completion with at least one item: `notify_staff_role("pharmacist", "prescription", "New prescription for <patient>", url_for("pharmacy.queue"))`.
 - Queries (new `src/hms/queries_pharmacy.py`):
@@ -629,6 +631,8 @@ Run strictly in order, one implementer per batch. Each batch ends with all done-
 - Commit: `Add bed management with admissions and discharge`
 
 ### Batch 7. Pharmacy dispensing and supplies (M7, M12)
+
+_Scope change: prescription dispensing was cut by the team; M7 is a medicine stock overview._
 
 - Files: `src/hms/queries_pharmacy.py` (new), `src/hms/routes/pharmacy.py` (new), `src/hms/routes/admin.py` (medicine routes removed, imports `LOW_STOCK`), `src/hms/routes/api.py` (pharmacist allowed), `src/hms/routes/doctor.py` (quantity, pharmacist hook), `src/hms/queries.py` (`complete_visit` quantity, `patient_history` columns, `group_visits`), `src/hms/static/visit.js`, `src/hms/templates/visit.html`, `history.html`, `patient_card.html`, `medicines.html`, `admin_home.html`, `pharmacy.html` (new), `supplies.html` (new), `src/hms/routes/auth.py` (pharmacist HOME), `src/hms/app.py`, `src/hms/templates/base.html` (pharmacist menu; admin Medicines points to `pharmacy.medicines`), `sql/tests_sql.sql`, `tests/test_app.py`.
 - If this is too large for one pass, split it at the supplies routes: 7a is M7 (dispensing and the medicines move), 7b is M12 (supplies), in that order.

@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Supplies{% endblock %}
+
+{% block content %}
+{% set is_pharmacist = session['role'] == 'pharmacist' %}
+<div class="page-head">
+  <div>
+    <h1>Medical supplies</h1>
+    <p class="subtitle">{{ total }} items · <span class="{{ 'text-red' if low_count }}">{{ low_count }} at or below the reorder level</span></p>
+  </div>
+  {% if is_pharmacist %}
+  <button class="btn" type="button" onclick="document.getElementById('add-dialog').showModal()">+ Add supply</button>
+  {% endif %}
+</div>
+
+<form class="search-bar" method="get">
+  <label class="toggle"><input type="checkbox" name="low" value="1" {{ 'checked' if only_low }}
+         onchange="this.form.submit()"><span>Low stock only</span></label>
+  {% if only_low %}<a class="btn btn-outline" href="{{ url_for('pharmacy.supplies') }}">Clear</a>{% endif %}
+</form>
+
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Name</th><th>In stock</th><th>Reorder level</th>{% if is_pharmacist %}<th class="right">Receive or use</th>{% endif %}</tr></thead>
+    <tbody>
+      {% for s in supplies %}
+      <tr>
+        <td>{{ s.name }}</td>
+        <td>
+          <strong class="{{ 'text-red' if s.is_low }}">{{ s.stock_qty }}</strong> <span class="muted small">{{ s.unit }}</span>
+          {% if s.stock_qty == 0 %}<span class="pill pill-red">Out of stock</span>
+          {% elif s.is_low %}<span class="pill pill-orange">Low</span>
+          {% else %}<span class="pill pill-green">In stock</span>{% endif %}
+        </td>
+        <td>
+          {% if is_pharmacist %}
+          <form class="stock-form" method="post" action="{{ url_for('pharmacy.set_reorder', supply_id=s.supply_id) }}">
+            <input type="hidden" name="back" value="{{ request.full_path }}">
+            <input class="input input-small" type="number" name="reorder_level" value="{{ s.reorder_level }}" required>
+            <button class="btn btn-outline btn-small" type="submit">Set</button>
+          </form>
+          {% else %}<span class="muted">{{ s.reorder_level }}</span>{% endif %}
+        </td>
+        {% if is_pharmacist %}
+        <td class="right">
+          <form class="stock-form" method="post" action="{{ url_for('pharmacy.adjust_supply', supply_id=s.supply_id) }}">
+            <input type="hidden" name="back" value="{{ request.full_path }}">
+            <input class="input input-small" type="number" name="amount" value="1" required>
+            <button class="btn btn-outline btn-small" type="submit" name="op" value="receive">Receive</button>
+            <button class="btn btn-outline btn-small" type="submit" name="op" value="use">Use</button>
+          </form>
+        </td>
+        {% endif %}
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="empty">No supplies found</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted small">The most urgent items come first. When a supply drops to its reorder level the database
+  trigger notifies every pharmacist and admin. Using more than the stock is rejected by <code>stock_qty &gt;= 0</code>.</p>
+
+{% if is_pharmacist %}
+<dialog id="add-dialog" class="modal">
+  <form method="post" action="{{ url_for('pharmacy.new_supply') }}">
+    <h2>Add supply</h2>
+    <div class="field"><label for="name">Name</label><input class="input" id="name" name="name" required maxlength="100"></div>
+    <div class="field"><label for="unit">Unit</label><input class="input" id="unit" name="unit" required maxlength="20" placeholder="box, pair, bottle"></div>
+    <div class="grid grid-2-equal">
+      <div class="field"><label for="stock_qty">Stock</label><input class="input" id="stock_qty" name="stock_qty" type="number" value="0" required></div>
+      <div class="field"><label for="reorder_level">Reorder level</label><input class="input" id="reorder_level" name="reorder_level" type="number" value="10" required></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-outline" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+      <button class="btn" type="submit">Add</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
+{% endblock %}

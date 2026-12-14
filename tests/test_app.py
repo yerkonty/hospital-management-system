@@ -215,7 +215,7 @@ def test_heap_matches_q5():
 
 
 def test_nurse_and_pharmacist_sign_in():
-    for email, home in (("nurse1@hospital.uz", "/emergency/"), ("pharmacist1@hospital.uz", "/notifications/")):
+    for email, home in (("nurse1@hospital.uz", "/emergency/"), ("pharmacist1@hospital.uz", "/pharmacy/medicines")):
         client = sign_in(email)
         assert client.get("/").headers["Location"].endswith(home), f"home page of {email} is {home}"
         assert client.get("/notifications/").status_code == 200
@@ -742,6 +742,84 @@ def test_beds():
         query("delete from notification where patient_id = 1 and kind = 'admission' and created_at >= %s", (start,))
 
 
+def test_pharmacy_stock():
+    pharmacist = sign_in("pharmacist1@hospital.uz")
+    admin = sign_in("admin@hospital.uz")
+    medicine = query("select medicine_id, name, stock_qty from medicine where name = 'Paracetamol'")[0]
+    medicine_id, original = medicine["medicine_id"], medicine["stock_qty"]
+    from hms import indexes
+    try:
+        html = pharmacist.get("/pharmacy/medicines").get_data(as_text=True)
+        assert "Pharmacy" in html and "Out of stock" in html and "Low" in html and "In stock" in html
+        assert "Add medicine" in html
+        assert pharmacist.get("/pharmacy/medicines?low=1").status_code == 200
+        assert pharmacist.get("/pharmacy/").status_code == 302
+        assert pharmacist.get("/api/medicines?q=para").status_code == 200
+
+        response = pharmacist.post(f"/pharmacy/medicines/{medicine_id}/stock", data={"stock_qty": str(original + 7)})
+        assert response.status_code == 302
+        assert query("select stock_qty from medicine where medicine_id = %s", (medicine_id,))[0]["stock_qty"] == original + 7
+        assert indexes.medicines.get(medicine_id)["stock_qty"] == original + 7, "index must follow the write"
+        text = pharmacist.post(f"/pharmacy/medicines/{medicine_id}/stock", data={"stock_qty": "-1"},
+                               follow_redirects=True).get_data(as_text=True)
+        assert "cannot be negative" in text
+        assert query("select stock_qty from medicine where medicine_id = %s", (medicine_id,))[0]["stock_qty"] == original + 7
+        assert admin.get("/pharmacy/medicines").status_code == 200, "admin keeps access"
+        assert sign_in("patient1@mail.uz").get("/pharmacy/medicines").status_code == 403
+        assert sign_in("doctor1@hospital.uz").get("/pharmacy/medicines").status_code == 403
+        assert sign_in("reception1@hospital.uz").get("/pharmacy/supplies").status_code == 403
+        assert sign_in("nurse1@hospital.uz").get("/pharmacy/").status_code == 403
+        print("Pharmacy stock: all tests passed")
+    finally:
+        query("update medicine set stock_qty = %s where medicine_id = %s", (original, medicine_id))
+        indexes.medicines.get(medicine_id)["stock_qty"] = original
+
+
+def test_supply_alert():
+    pharmacist = sign_in("pharmacist1@hospital.uz")
+    admin = sign_in("admin@hospital.uz")
+    start = query("select now() as t")[0]["t"]
+
+    def alerts(email):
+        return query("select count(*) as n from notification n join staff s using (staff_id) "
+                     "where s.email = %s and n.kind = 'low_stock' and n.message like 'zz Test gloves%%' "
+                     "and n.created_at >= %s", (email, start))[0]["n"]
+
+    try:
+        assert admin.post("/pharmacy/supplies/new", data={"name": "zz Test gloves", "unit": "box"}).status_code == 403
+        pharmacist.post("/pharmacy/supplies/new", data={"name": "zz Test gloves", "unit": "box",
+                                                       "stock_qty": "12", "reorder_level": "10"})
+        supply_id = query("select supply_id from supply where name = 'zz Test gloves'")[0]["supply_id"]
+        html = pharmacist.get("/pharmacy/supplies").get_data(as_text=True)
+        assert "zz Test gloves" in html and "Receive" in html
+        assert "Receive" not in admin.get("/pharmacy/supplies").get_data(as_text=True), "admin sees supplies read-only"
+
+        pharmacist.post(f"/pharmacy/supplies/{supply_id}/adjust", data={"amount": "2", "op": "use"})
+        assert query("select stock_qty from supply where supply_id = %s", (supply_id,))[0]["stock_qty"] == 10
+        assert alerts("pharmacist1@hospital.uz") == 1 and alerts("admin@hospital.uz") == 1
+        assert "zz Test gloves" in pharmacist.get("/notifications/").get_data(as_text=True)
+        low = pharmacist.get("/pharmacy/supplies?low=1").get_data(as_text=True)
+        assert "zz Test gloves" in low
+
+        pharmacist.post(f"/pharmacy/supplies/{supply_id}/adjust", data={"amount": "1", "op": "use"})
+        assert alerts("pharmacist1@hospital.uz") == 1, "only a crossing alerts"
+
+        text = pharmacist.post(f"/pharmacy/supplies/{supply_id}/adjust", data={"amount": "50", "op": "use"},
+                               follow_redirects=True).get_data(as_text=True)
+        assert "Not enough zz Test gloves in stock" in text
+        assert query("select stock_qty from supply where supply_id = %s", (supply_id,))[0]["stock_qty"] == 9
+        text = pharmacist.post(f"/pharmacy/supplies/{supply_id}/adjust", data={"amount": "abc", "op": "use"},
+                               follow_redirects=True).get_data(as_text=True)
+        assert "whole number" in text
+        pharmacist.post(f"/pharmacy/supplies/{supply_id}/adjust", data={"amount": "20", "op": "receive"})
+        assert query("select stock_qty from supply where supply_id = %s", (supply_id,))[0]["stock_qty"] == 29
+        assert "Low medical supplies" in admin.get("/admin/").get_data(as_text=True)
+        print("Supply alert: all tests passed")
+    finally:
+        query("delete from notification where kind = 'low_stock' and message like 'zz Test gloves%%'")
+        query("delete from supply where name = 'zz Test gloves'")
+
+
 if __name__ == "__main__":
     test_roles_and_r6()
     test_t5_full_visit()
@@ -763,3 +841,5 @@ if __name__ == "__main__":
     test_triage_order()
     test_emergency_flow()
     test_beds()
+    test_pharmacy_stock()
+    test_supply_alert()

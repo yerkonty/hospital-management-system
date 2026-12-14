@@ -17,7 +17,7 @@ HOME = {
     "receptionist": "reception.home",
     "admin": "admin.home",
     "nurse": "emergency.board",
-    "pharmacist": "notifications.index",
+    "pharmacist": "pharmacy.medicines",
 }
 
 

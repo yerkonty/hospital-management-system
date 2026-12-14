@@ -44,7 +44,7 @@
   <div class="card">
     <div class="page-head">
       <p class="section-title">Running out soon</p>
-      <a class="small" href="{{ url_for('admin.medicines', low=1) }}">All low stock</a>
+      <a class="small" href="{{ url_for('pharmacy.medicines', low=1) }}">All low stock</a>
     </div>
     {% for m in lowest %}
     <div class="stock-row">
@@ -57,6 +57,7 @@
     </div>
     {% endfor %}
     <p class="muted small">Top {{ lowest | length }} popped from a min-heap keyed by stock.</p>
+    <p class="small"><a href="{{ url_for('pharmacy.supplies', low=1) }}">Low medical supplies</a>: <strong class="{{ 'text-red' if low_supplies }}">{{ low_supplies }}</strong></p>
   </div>
 </div>
 
