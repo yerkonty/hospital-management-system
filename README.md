@@ -80,6 +80,8 @@ of a demo, then restart the app, because the in-memory indexes are built at star
 | Admin | admin@hospital.uz |
 | Receptionist | reception1@hospital.uz |
 | Doctor (has visits today) | doctor1@hospital.uz |
+| Nurse | nurse1@hospital.uz |
+| Pharmacist | pharmacist1@hospital.uz |
 | Patient (has history and upcoming visits) | patient1@mail.uz |
 
 ## Tests

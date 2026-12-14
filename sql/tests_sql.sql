@@ -1,4 +1,4 @@
--- constraint tests T1-T4 and R2.
+-- constraint tests T1-T4, R2, R7, R18 and R20, plus the new roles and supply stock check.
 -- run: psql -U postgres -d hospital -P pager=off -f sql/tests_sql.sql
 -- every test that should fail prints an error, the rest print insert/update.
 -- everything runs inside one transaction that is rolled back at the end,
@@ -71,6 +71,44 @@ values (:patient_id, :doctor_id, '2030-01-12', '17:00');
 \echo '===== R2c: 16:30, last slot of the day (expect success) ====='
 insert into appointment (patient_id, doctor_id, appt_date, appt_time)
 values (:patient_id, :doctor_id, '2030-01-12', '16:30');
+
+\echo '===== R7a: second room with the same room_no (expect unique violation) ====='
+insert into room (department_id, room_no, room_type) values (:department_id, 'T-1', 'consultation');
+insert into room (department_id, room_no, room_type) values (:department_id, 'T-1', 'procedure');
+
+\echo '===== R7b: room_type = garage (expect check violation) ====='
+insert into room (department_id, room_no, room_type) values (:department_id, 'T-2', 'garage');
+
+\echo '===== roles: nurse and pharmacist are accepted (expect success) ====='
+insert into staff (full_name, email, role, password_hash)
+values ('Test Nurse', 'test.nurse@hospital.uz', 'nurse', 'x'),
+       ('Test Pharmacist', 'test.pharmacist@hospital.uz', 'pharmacist', 'x');
+
+\echo '===== roles: janitor (expect check violation) ====='
+insert into staff (full_name, email, role, password_hash)
+values ('Test Janitor', 'test.janitor@hospital.uz', 'janitor', 'x');
+
+\echo '===== supply: stock_qty = -1 (expect check violation) ====='
+insert into supply (name, unit, stock_qty) values ('Test supply', 'box', -1);
+
+\echo '===== R18a: notification for a patient and a doctor at once (expect check violation) ====='
+insert into notification (patient_id, doctor_id, kind, message)
+values (:patient_id, :doctor_id, 'booked', 'two recipients');
+
+\echo '===== R18b: notification with no recipient (expect check violation) ====='
+insert into notification (kind, message) values ('booked', 'no recipient');
+
+\echo '===== R18c: notification for one patient (expect success) ====='
+insert into notification (patient_id, kind, message) values (:patient_id, 'booked', 'one recipient');
+
+\echo '===== R20a: insert an audit row (expect success) ====='
+insert into audit_log (action, details) values ('test', 'probe') returning audit_id \gset
+
+\echo '===== R20b: update an audit row (expect error audit_log is append-only) ====='
+update audit_log set details = 'changed' where audit_id = :audit_id;
+
+\echo '===== R20c: delete an audit row (expect error audit_log is append-only) ====='
+delete from audit_log where audit_id = :audit_id;
 
 rollback;
 \echo '===== done, all test rows were rolled back ====='

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Notifications{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Notifications</h1>
+    <p class="subtitle">{{ unread }} unread</p>
+  </div>
+  {% if unread %}
+  <form method="post" action="{{ url_for('notifications.read_all') }}">
+    <button class="btn btn-outline" type="submit">Mark all as read</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card table-card">
+  <table>
+    <tbody>
+      {% for n in rows %}
+      <tr>
+        <td>
+          <form method="post" action="{{ url_for('notifications.open', notification_id=n.notification_id) }}">
+            <button class="link-btn" type="submit" {% if not n.read_at %}style="font-weight: 600; color: var(--text)"{% endif %}>{{ n.message }}</button>
+          </form>
+        </td>
+        <td>{% if not n.read_at %}<span class="pill pill-blue">New</span>{% endif %}</td>
+        <td class="muted right">{{ n.created_at.strftime('%d.%m.%Y %H:%M') }}</td>
+      </tr>
+      {% else %}
+      <tr><td class="empty">You have no notifications</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

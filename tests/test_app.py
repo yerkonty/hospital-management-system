@@ -208,9 +208,73 @@ def test_heap_matches_q5():
     print("MinHeap low stock = Q5 order by stock_qty: all tests passed")
 
 
+def test_nurse_and_pharmacist_sign_in():
+    for email in ("nurse1@hospital.uz", "pharmacist1@hospital.uz"):
+        client = sign_in(email)
+        assert client.get("/").headers["Location"].endswith("/notifications/"), "new roles land on notifications"
+        assert client.get("/notifications/").status_code == 200
+    assert sign_in("nurse1@hospital.uz").get("/admin/").status_code == 403, "a nurse is not an admin"
+
+    refused = app.test_client().post("/login", data={"email": "nurse3@hospital.uz", "password": "password123"})
+    assert refused.status_code == 200, "a deactivated account must not sign in"
+    print("Nurse and pharmacist sign in, deactivated staff refused: all tests passed")
+
+
+def test_notifications_are_private():
+    row = query("select notification_id from notification where doctor_id = 1 and read_at is null "
+                "order by notification_id limit 1")[0]
+    notification_id = row["notification_id"]
+    sign_in("patient1@mail.uz").post(f"/notifications/{notification_id}/open")
+    read_at = query("select read_at from notification where notification_id = %s", (notification_id,))[0]["read_at"]
+    assert read_at is None, "a patient must not open or read a doctor's notification"
+    print("Notifications are private (R6): all tests passed")
+
+
+def test_badge_counts_unread():
+    doctor = sign_in("doctor1@hospital.uz")
+    unread = query("select count(*) as n from notification where doctor_id = 1 and read_at is null")[0]["n"]
+    assert unread >= 2
+    page = doctor.get("/doctor/").get_data(as_text=True)
+    assert f'<span class="nav-badge">{unread}</span>' in page, "the badge must show the unread count"
+
+    ids = [r["notification_id"] for r in query("select notification_id from notification "
+                                               "where doctor_id = 1 and read_at is null")]
+    try:
+        doctor.post("/notifications/read-all")
+        assert "nav-badge" not in doctor.get("/doctor/").get_data(as_text=True), "no badge after read-all"
+    finally:
+        query("update notification set read_at = null where notification_id = any(%s)", (ids,))
+    print("Badge counts unread notifications: all tests passed")
+
+
+def test_audit_sign_in():
+    import psycopg
+
+    email = "nobody.audit.test@hospital.uz"
+    app.test_client().post("/login", data={"email": email, "password": "wrong"})
+    row = query("select actor_role from audit_log where action = 'sign_in_failed' and details = %s", (email,))
+    assert len(row) >= 1 and row[0]["actor_role"] is None, "a failed sign-in is logged without an actor"
+
+    admin = sign_in("admin@hospital.uz")
+    page = admin.get("/admin/audit?action=sign_in_failed").get_data(as_text=True)
+    assert email in page, "the admin must see the failed sign-in"
+    assert admin.get("/admin/audit").status_code == 200
+
+    try:
+        query("delete from audit_log where action = 'sign_in_failed'")
+        raise AssertionError("audit_log rows must not be deletable")
+    except psycopg.errors.RaiseException:
+        pass
+    print("Audit log (sign-in, filter, append-only): all tests passed")
+
+
 if __name__ == "__main__":
     test_roles_and_r6()
     test_t5_full_visit()
     test_slot_grid_and_one_visit_per_day()
     test_self_registration()
     test_heap_matches_q5()
+    test_nurse_and_pharmacist_sign_in()
+    test_notifications_are_private()
+    test_badge_counts_unread()
+    test_audit_sign_in()

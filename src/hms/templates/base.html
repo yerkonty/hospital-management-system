@@ -18,7 +18,9 @@
       'patient': [('patient.home', 'Dashboard'), ('booking.book', 'Book a visit'), ('patient.history', 'My history')],
       'doctor': [('doctor.home', 'Today'), ('doctor.patients', 'Patients')],
       'receptionist': [('reception.home', 'Patients'), ('reception.new_patient', 'New patient')],
-      'admin': [('admin.home', 'Dashboard'), ('admin.medicines', 'Medicines')]
+      'nurse': [],
+      'pharmacist': [],
+      'admin': [('admin.home', 'Dashboard'), ('admin.medicines', 'Medicines'), ('admin.audit', 'Audit log')]
     } %}
     <nav class="navbar">
       <a class="brand" href="{{ url_for('auth.index') }}"><span class="logo">+</span>HMS</a>
@@ -28,6 +30,7 @@
         {% endfor %}
       </div>
       <div class="nav-user">
+        <a href="{{ url_for('notifications.index') }}">Notifications{% if unread %} <span class="nav-badge">{{ unread }}</span>{% endif %}</a>
         <span>{{ session['name'] }}</span>
         <span class="pill">{{ session['role'] | capitalize }}</span>
         <a class="btn btn-outline" href="{{ url_for('auth.logout') }}">Log out</a>

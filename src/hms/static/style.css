@@ -705,3 +705,14 @@ code { background: var(--bg); padding: 1px 5px; border-radius: 4px; font-size: 1
   h1 { font-size: 30px; }
   .login h1 { font-size: 40px; }
 }
+
+.nav-badge {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  font-size: 12px;
+  text-align: center;
+}

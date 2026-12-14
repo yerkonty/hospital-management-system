@@ -2,20 +2,28 @@ import os
 from datetime import date
 
 from dotenv import load_dotenv
-from flask import Flask, redirect, render_template, url_for
+from flask import Flask, redirect, render_template, session, url_for
 
 from hms import indexes
-from hms.routes import admin, api, auth, booking, doctor, patient, reception
+from hms.notifications import unread_count
+from hms.routes import admin, api, auth, booking, doctor, notifications, patient, reception
 
 load_dotenv()
 
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
 
-for module in (auth, patient, booking, doctor, reception, admin, api):
+for module in (auth, patient, booking, doctor, reception, admin, api, notifications):
     app.register_blueprint(module.bp)
 
 indexes.build()
+
+
+@app.context_processor
+def unread_badge():
+    if "user_id" not in session:
+        return {"unread": 0}
+    return {"unread": unread_count(session["role"], session["user_id"])}
 
 
 @app.template_filter("age")

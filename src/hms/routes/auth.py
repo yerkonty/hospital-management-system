@@ -6,6 +6,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from hms import indexes
 from hms.forms import PATIENT_FIELDS, read_patient_form, validate_patient
+from hms.audit import audit
 from hms.queries import register_patient
 
 bp = Blueprint("auth", __name__)
@@ -15,14 +16,17 @@ HOME = {
     "doctor": "doctor.home",
     "receptionist": "reception.home",
     "admin": "admin.home",
+    "nurse": "notifications.index",
+    "pharmacist": "notifications.index",
 }
 
 
-def start_session(user_id, role, name):
+def start_session(user_id, role, name, email):
     session.clear()
     session["user_id"] = user_id
     session["role"] = role
     session["name"] = name
+    session["email"] = email.lower()
 
 
 @bp.route("/")
@@ -38,10 +42,13 @@ def login():
         email = request.form["email"].strip().lower()
         password = request.form["password"]
         user = indexes.users.get(email)
-        if user is None or not check_password_hash(user["password_hash"], password):
+        if (user is None or user.get("is_active", True) is False
+                or not check_password_hash(user["password_hash"], password)):
+            audit("sign_in_failed", details=email)
             flash("Invalid email or password")
             return render_template("login.html")
-        start_session(user["id"], user["role"], user["full_name"])
+        start_session(user["id"], user["role"], user["full_name"], user["email"])
+        audit("sign_in")
         return redirect(url_for("auth.index"))
     return render_template("login.html")
 
@@ -66,7 +73,7 @@ def register():
                 errors["email"] = "This email is already registered"
             else:
                 indexes.add_patient(row)
-                start_session(row["patient_id"], "patient", row["full_name"])
+                start_session(row["patient_id"], "patient", row["full_name"], row["email"])
                 flash("Your account is ready. You can book your first visit now.", "success")
                 return redirect(url_for("patient.home"))
 
@@ -75,5 +82,7 @@ def register():
 
 @bp.route("/logout")
 def logout():
+    if "user_id" in session:
+        audit("sign_out")
     session.clear()
     return redirect(url_for("auth.login"))

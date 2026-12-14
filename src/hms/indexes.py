@@ -16,12 +16,15 @@ medicine_names = Trie()       # medicine name -> medicine row, prefix search O(L
 
 
 def build():
-    for row in query("select staff_id as id, full_name, email, password_hash, role from staff"):
-        users.put(row["email"].lower(), row)
+    # inactive staff stay in the table, so their email still counts as taken;
+    # login refuses them.
+    for row in query("select staff_id as id, full_name, email, password_hash, role, is_active "
+                     "from staff"):
+        add_user(row)
 
     for row in query("select doctor_id as id, full_name, email, password_hash, "
                      "'doctor' as role from doctor"):
-        users.put(row["email"].lower(), row)
+        add_user(row)
 
     for row in query("select patient_id, full_name, birth_date, gender, phone, email, "
                      "password_hash from patient"):
@@ -31,12 +34,16 @@ def build():
         add_medicine(row)
 
 
+def add_user(row):
+    users.put(row["email"].lower(), row)
+
+
 def add_patient(row):
     patients.put(row["patient_id"], row)
     for word in row["full_name"].split():
         patient_names.insert(word, row)
     if row["email"]:
-        users.put(row["email"].lower(), {
+        add_user({
             "id": row["patient_id"],
             "full_name": row["full_name"],
             "email": row["email"],

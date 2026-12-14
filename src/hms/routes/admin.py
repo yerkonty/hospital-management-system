@@ -5,6 +5,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 
 from hms import indexes
 from hms.access import require_role
+from hms.audit import audit_actions, recent_audit
 from hms.ds.min_heap import MinHeap
 from hms.queries import add_medicine, doctor_workload, month_stats, update_stock, visits_per_department
 
@@ -39,6 +40,14 @@ def home():
                            max_visits=max([row["visits"] for row in by_department] or [1]),
                            lowest=lowest, low_count=low_count, low_limit=LOW_STOCK,
                            workload=doctor_workload())
+
+
+@bp.route("/audit")
+def audit():
+    require_role("admin")
+    action = request.args.get("action") or None
+    return render_template("audit.html", rows=recent_audit(action), actions=audit_actions(),
+                           action=action)
 
 
 @bp.route("/medicines")
