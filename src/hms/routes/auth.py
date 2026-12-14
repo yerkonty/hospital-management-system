@@ -4,7 +4,7 @@ import psycopg
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from hms import indexes
+from hms import indexes, ratelimit
 from hms.forms import PATIENT_FIELDS, read_patient_form, validate_patient
 from hms.audit import audit
 from hms.queries import register_patient
@@ -42,12 +42,19 @@ def login():
     if request.method == "POST":
         email = request.form["email"].strip().lower()
         password = request.form["password"]
+        wait = ratelimit.seconds_left(email)
+        if wait:
+            audit("sign_in_blocked", details=email)
+            flash(f"Too many failed attempts. Try again in {wait} seconds")
+            return render_template("login.html"), 429
         user = indexes.users.get(email)
         if (user is None or user.get("is_active", True) is False
                 or not check_password_hash(user["password_hash"], password)):
+            ratelimit.record_failure(email)
             audit("sign_in_failed", details=email)
             flash("Invalid email or password")
             return render_template("login.html")
+        ratelimit.reset(email)
         start_session(user["id"], user["role"], user["full_name"], user["email"])
         audit("sign_in")
         return redirect(url_for("auth.index"))

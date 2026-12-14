@@ -820,6 +820,43 @@ def test_supply_alert():
         query("delete from supply where name = 'zz Test gloves'")
 
 
+def test_login_rate_limit():
+    from hms import ratelimit
+
+    unknown = "ratelimit.test@hospital.uz"
+    real = "patient2@mail.uz"
+    try:
+        for email in (unknown, real):
+            ratelimit.reset(email)
+
+        for _ in range(ratelimit.LIMIT):
+            ratelimit.record_failure(unknown)
+        blocked = app.test_client().post("/login", data={"email": unknown, "password": "wrong"})
+        assert blocked.status_code == 429, "after LIMIT failures the next attempt is refused"
+        assert "Too many failed attempts" in blocked.get_data(as_text=True)
+        logged = query("select 1 from audit_log where action = 'sign_in_blocked' and details = %s", (unknown,))
+        assert len(logged) >= 1, "a blocked attempt is written to the audit log"
+
+        for _ in range(ratelimit.LIMIT):
+            ratelimit.record_failure(real)
+        refused = app.test_client().post("/login", data={"email": real, "password": "password123"})
+        assert refused.status_code == 429, "while blocked even the correct password is refused"
+        ratelimit.reset(real)
+
+        for _ in range(ratelimit.LIMIT - 1):
+            ratelimit.record_failure(real)
+        ok = app.test_client().post("/login", data={"email": real, "password": "password123"})
+        assert ok.status_code == 302, "below the limit the correct password signs in"
+        for _ in range(ratelimit.LIMIT - 1):
+            ratelimit.record_failure(real)
+        again = app.test_client().post("/login", data={"email": real, "password": "password123"})
+        assert again.status_code == 302, "a successful sign-in cleared the earlier failures"
+    finally:
+        for email in (unknown, real):
+            ratelimit.reset(email)
+    print("Sign-in rate limit (block, correct password refused, reset): all tests passed")
+
+
 def test_landing_page():
     page = app.test_client().get("/")
     assert page.status_code == 200, "a signed-out visitor sees the landing page"
@@ -845,6 +882,7 @@ if __name__ == "__main__":
     test_notifications_are_private()
     test_badge_counts_unread()
     test_audit_sign_in()
+    test_login_rate_limit()
     test_patient_edits_profile()
     test_reception_edit_email_rules()
     test_booking_notifies_doctor()

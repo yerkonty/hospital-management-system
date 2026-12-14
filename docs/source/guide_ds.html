@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>HMS: шпаргалка по структурам данных</title>
+<link rel="stylesheet" href="guide.css"></head><body>
+
+<div class="cover">
+<h1>HMS · Структуры данных</h1>
+<div class="sub">Шпаргалка для защиты: Data Structures and Algorithm Analysis, Fall 2026</div>
+<p>Это не презентация, а файл для вас двоих: прочитать, понять и знать, <b>какая структура где лежит в коде и что отвечать на вопросы</b>. Номера строк относятся к коммиту <code>7714929</code> плюс добавленный rate limiting (<code>ratelimit.py</code>, <code>auth.py</code>). Если вы поменяете файл, строки сдвинутся, и их надо будет перепроверить.</p>
+<div class="toc">
+<div>1. Проект за одну минуту</div><div>2. Карта: структура → файл → строки</div>
+<div>3. HashTable (хэш-таблица)</div><div>4. MinHeap (мин-куча)</div>
+<div>5. Trie (префиксное дерево)</div><div>6. Алгоритмы поверх структур</div>
+<div>7. Сложность: сводная таблица</div><div>8. Сравнение подходов + замеры</div>
+<div>9. Тесты, ограничения</div><div>10. Вклад команды, вывод, 5 навыков</div>
+<div>11. Сценарий демо</div><div>12. Вопросы и ответы (31 штука)</div>
+</div>
+</div>
+
+<div class="box warn"><b class="t">Что требует хэндаут Data Structures</b>
+Для <b>каждой</b> структуры нужно: (1) какая структура, (2) почему она подходит, (3) файл, функция и строки, где её создают, заполняют и читают, (4) какие были альтернативы и почему не выбрали, (5) сложность по времени и памяти в сравнении с альтернативами, (6) показать код, запустить и объяснить любую часть. Если пункт не относится к проекту, надо так и сказать. Ниже всё разложено именно по этим шести пунктам.</div>
+
+<h2>1. Проект за одну минуту (мотивация, цели, обзор)</h2>
+<p><b>Мотивация.</b> Клиники, которые ведут карточки на бумаге или в таблицах, теряют записи, записывают к врачу двух человек на одно время и не видят, какие лекарства заканчиваются. Мы сделали веб-приложение для небольшой клиники: <b>Hospital Management System (HMS)</b>.</p>
+<p><b>Кто пользуется.</b> Пациент (запись на приём, история), врач (очередь на день, диагноз и рецепт), регистратура (регистрация пациентов, запись за пациента), админ (дашборд, склад лекарств), медсестра (скорая помощь, койки), фармацевт (лекарства, расходники).</p>
+<p><b>Стек.</b> Python 3.13, Flask, PostgreSQL, Jinja2, простой CSS и JS. PostgreSQL хранит все данные. Три структуры данных написаны <b>с нуля</b> (внутри нет <code>dict</code> и <code>heapq</code>) и работают как быстрый слой чтения в памяти.</p>
+<h3>Проверяемые цели (так их удобно говорить)</h3>
+<ol>
+<li><b>Найти</b> пользователя по email при входе за O(1), а не перебором всех пользователей.</li>
+<li><b>Подсказывать</b> лекарства и пациентов по первым буквам без запроса в базу на каждое нажатие клавиши (trie).</li>
+<li><b>Выдавать</b> следующего пациента врачу и самый срочный случай в скорой за O(1), а каждый следующий за O(log n) (min-heap).</li>
+<li><b>Показать</b>, где лежат остатки лекарств, которые заканчиваются (топ-5 самых малых остатков).</li>
+</ol>
+<div class="tip"><b class="t">Как это работает вместе</b>
+При старте <code>indexes.build()</code> читает пользователей, пациентов и лекарства из PostgreSQL и кладёт их в HashTable и Trie. Любая запись идёт <b>сначала в БД</b>, потом обновляется индекс в памяти. БД остаётся источником истины, а после перезапуска всё строится заново.</div>
+
+<h2>2. Карта: какая структура где лежит</h2>
+<table>
+<tr><th style="width:15%">Структура</th><th style="width:25%">Реализация</th><th>Где создают → заполняют → читают</th></tr>
+<tr><td><b>HashTable</b></td><td><code>src/hms/ds/hash_table.py</code></td><td>
+<b>создают:</b> <code>indexes.py:11-13</code> (<code>users</code>, <code>patients</code>, <code>medicines</code>); <code>indexes.py:76</code>; <code>doctor.py:50</code>, <code>:106</code>; <code>booking.py:28</code>; <code>ratelimit.py:17</code>; <code>trie.py:6</code><br>
+<b>заполняют:</b> <code>indexes.py:38,42,67</code> (<code>put</code>), вызывается из <code>build()</code> (<code>indexes.py:18-34</code>)<br>
+<b>читают:</b> вход <code>auth.py:50</code>; лимит входа <code>ratelimit.py:21-46</code>; проверка роли <code>access.py:19</code>; карточки <code>doctor.py:119</code>, <code>booking.py:54</code>; рецепт <code>doctor.py:52</code></td></tr>
+<tr><td><b>MinHeap</b></td><td><code>src/hms/ds/min_heap.py</code></td><td>
+<b>создают:</b> <code>doctor.py:26</code> (очередь врача), <code>admin.py:22</code> (мало на складе), <code>emergency.py:27</code> (скорая)<br>
+<b>заполняют:</b> <code>doctor.py:30</code>, <code>admin.py:24</code>, <code>emergency.py:31</code> (<code>push</code>)<br>
+<b>читают:</b> <code>pop()</code> в <code>doctor.py:34,37</code>; <code>admin.py:27</code>; <code>emergency.py:35,38</code></td></tr>
+<tr><td><b>Trie</b></td><td><code>src/hms/ds/trie.py</code></td><td>
+<b>создают:</b> <code>indexes.py:14</code> (<code>patient_names</code>), <code>indexes.py:15</code> (<code>medicine_names</code>)<br>
+<b>заполняют:</b> <code>indexes.py:44</code> (каждое слово имени пациента), <code>indexes.py:68</code> (название лекарства)<br>
+<b>читают:</b> <code>starts_with</code> в <code>indexes.py:75</code> и <code>:93</code>; наружу через <code>routes/api.py:12,22</code>, на странице через <code>static/search.js:71</code> и <code>static/visit.js:121</code></td></tr>
+</table>
+<p class="small">Дополнительно: <code>queries.py:88-111</code> (<code>group_visits</code>, свой алгоритм за один проход), сортировки Python в <code>indexes.py:85,94</code>, <code>admin.py:37</code>, <code>emergency.py:39</code>.</p>
+
+<h2 class="pb">3. HashTable (хэш-таблица)</h2>
+<h3>Что это простыми словами</h3>
+<p>Представьте шкаф с 8 ящиками (<b>buckets</b>). Хотите положить карточку «aliev@hospital.uz». Берёте ключ, считаете из него число (<b>хэш</b>), делите на число ящиков, берёте остаток, и это номер ящика. Достать карточку так же быстро: посчитал номер, открыл ящик, нашёл. Не нужно перебирать весь шкаф.</p>
+<p><b>Коллизия</b> — когда два ключа попали в один ящик. У нас <b>цепочки (separate chaining)</b>: ящик — это список пар <code>[ключ, значение]</code>, и в нём ищем перебором (там 1-4 элемента).</p>
+<h3>Код (<code>src/hms/ds/hash_table.py</code>)</h3>
+<table>
+<tr><th style="width:17%">Строки</th><th>Что делает</th></tr>
+<tr><td>2-5</td><td><code>__init__</code>: <code>capacity=8</code> ящиков, <code>size=0</code>, <code>buckets</code> = список из пустых списков</td></tr>
+<tr><td>7-11</td><td><code>_hash</code>: <code>h = h*31 + ord(ch)</code> по всем символам ключа, в конце <code>h % capacity</code>. Это <b>полиномиальный хэш</b> (31 — простое число, хорошо перемешивает)</td></tr>
+<tr><td>13-23</td><td><code>put</code>: находит ящик; если ключ уже есть, заменяет значение (строки 15-18); иначе <code>append</code> (20) и <code>size += 1</code> (21). Если <code>size/capacity &gt; 0.75</code> (22), вызывает <code>_resize</code></td></tr>
+<tr><td>25-30</td><td><code>get</code>: перебирает ящик, возвращает значение или <code>default</code></td></tr>
+<tr><td>32-39</td><td><code>remove</code>: удаляет пару из ящика, <code>size -= 1</code></td></tr>
+<tr><td>41-46</td><td><code>contains</code>: есть ли ключ</td></tr>
+<tr><td>48-55</td><td><code>_resize</code>: <b>удваивает</b> <code>capacity</code> (50), создаёт новые пустые ящики (51), заново вставляет все пары (53-55). Пересчёт нужен потому, что номер ящика зависит от <code>capacity</code></td></tr>
+<tr><td>57-62</td><td><code>items</code>: все пары (нужно для обхода в <code>admin.py:23</code>, <code>trie.py:62</code>)</td></tr>
+</table>
+<pre>def _hash(self,key):
+    h=0
+    for ch in str(key):
+        h=h*31+ord(ch)
+    return h%self.capacity          # hash_table.py:7-11</pre>
+
+<h3>Где используется и ЗАЧЕМ (важно: у каждого места своя причина)</h3>
+<table>
+<tr><th style="width:21%">Место</th><th style="width:30%">Ключ → значение</th><th>Что получаем</th></tr>
+<tr><td><code>indexes.users</code><br><span class="small">indexes.py:11, 37-38</span></td><td>email (lowercase) → строка пользователя</td><td><b>Вход</b> (<code>auth.py:50</code>) за O(1) вместо запроса в БД. Также проверка «этот email уже занят» (<code>forms.py:35</code>, <code>staff.py:39</code>, <code>hospital.py:54</code>) и проверка сессии на каждом клике (<code>access.py:19</code>)</td></tr>
+<tr><td><code>indexes.patients</code><br><span class="small">indexes.py:12, 42</span></td><td>patient_id → строка пациента</td><td>Карточка пациента без запроса (<code>doctor.py:119</code>, <code>booking.py:54</code>, <code>emergency.py:56</code>, <code>beds.py:52</code>)</td></tr>
+<tr><td><code>indexes.medicines</code><br><span class="small">indexes.py:13, 67</span></td><td>medicine_id → строка лекарства</td><td>Проверка лекарства в рецепте (<code>doctor.py:52</code>), список склада (<code>pharmacy.py:29-30</code>), перебор для кучи (<code>admin.py:23</code>)</td></tr>
+<tr><td><code>seen</code> / <code>mine</code> / <code>patient_times</code></td><td>id → True / строка</td><td>Временные «множества»: дубликаты лекарства в рецепте (<code>doctor.py:50-57</code>), «мои пациенты» (<code>doctor.py:106-110</code>), дедупликация в поиске (<code>indexes.py:76-81</code>), занятое время пациента (<code>booking.py:28-41</code>)</td></tr>
+<tr><td><code>ratelimit._windows</code><br><span class="small">ratelimit.py:17</span></td><td>email → <code>[начало окна, число неудач]</code></td><td><b>Ограничение попыток входа</b>: fixed window, 5 неудач в минуту (<code>ratelimit.py:21-46</code>, вызывается из <code>auth.py:45, 53, 57</code>). Проверка и обновление счётчика за O(1)</td></tr>
+<tr><td><code>TrieNode.children</code><br><span class="small">trie.py:6</span></td><td>символ → следующий узел</td><td>Дети каждого узла дерева. Свой <code>HashTable(capacity=4)</code> на каждый узел</td></tr>
+</table>
+
+<h3>Сложность</h3>
+<table>
+<tr><th>Операция</th><th>В среднем</th><th>Худший случай</th><th>Почему</th></tr>
+<tr><td><code>put</code>, <code>get</code>, <code>remove</code>, <code>contains</code></td><td><b>O(1)</b></td><td>O(n)</td><td>Хэш сразу даёт ящик; худший случай — все ключи в одном ящике</td></tr>
+<tr><td><code>_resize</code></td><td>O(n) один раз</td><td>O(n)</td><td>Каждая пара вставляется заново. Но удвоение редкое, поэтому <b>амортизированно put всё равно O(1)</b></td></tr>
+<tr><td>Память</td><td colspan="3">O(n + capacity). Load factor держим ≤ 0.75, поэтому память не больше ~1.4 × n ящиков</td></tr>
+</table>
+<h3>Другие варианты и почему не они</h3>
+<table>
+<tr><th style="width:26%">Альтернатива</th><th>Почему не выбрали</th></tr>
+<tr><td>Список / массив с перебором</td><td>Поиск O(n). На замере (раздел 8) при 50 000 ключей 936 мкс против 0,98 мкс у нашей таблицы</td></tr>
+<tr><td>Отсортированный массив + бинарный поиск</td><td>Поиск O(log n), но вставка O(n) (сдвиг элементов); нам нужен быстрый <code>put</code> при регистрации</td></tr>
+<tr><td>Бинарное дерево поиска / AVL</td><td>O(log n) на всё; сложнее код; порядок ключей нам не нужен (ищем только по точному ключу)</td></tr>
+<tr><td>Встроенный <code>dict</code></td><td>Это тоже хэш-таблица и она быстрее (C). Мы написали свою, потому что курс требует показать структуру <b>самим</b> (см. вопрос 4)</td></tr>
+<tr><td>Запрос в PostgreSQL на каждый вход</td><td>Работает, но это поход по сети в БД на <b>каждый клик</b> (проверка роли в <code>access.py</code> выполняется на каждой странице)</td></tr>
+</table>
+
+<h2 class="pb">4. MinHeap (мин-куча)</h2>
+<h3>Что это простыми словами</h3>
+<p>Куча — это очередь с приоритетом: <b>самый маленький элемент всегда сверху</b>. Мы храним её в обычном списке, но представляем как дерево: у элемента с индексом <code>i</code> родитель <code>(i-1)//2</code>, дети <code>2i+1</code> и <code>2i+2</code>. Правило: родитель всегда ≤ детей.</p>
+<p>Пример: добавляем времена приёмов 10:30, 09:00, 11:00, 09:30. Новый элемент кладём в конец и <b>«всплываем»</b> (<code>sift up</code>), пока он меньше родителя. В корне окажется 09:00, значит это следующий пациент. Достаём корень (<code>pop</code>): последний элемент ставим на его место и <b>«топим»</b> (<code>sift down</code>) к меньшему ребёнку.</p>
+<pre>индексы:   0      1      2      3
+список:  [09:00, 09:30, 11:00, 10:30]
+дерево:        09:00
+              /     \
+         09:30       11:00
+         /
+     10:30</pre>
+<h3>Код (<code>src/hms/ds/min_heap.py</code>)</h3>
+<table>
+<tr><th style="width:17%">Строки</th><th>Что делает</th></tr>
+<tr><td>2-3</td><td>Хранит <code>items</code>: список пар <code>[priority, value]</code></td></tr>
+<tr><td>5-7</td><td><code>push</code>: добавляет в конец и вызывает <code>_sift_up</code></td></tr>
+<tr><td>9-16</td><td><code>pop</code>: меняет корень с последним (12), убирает последний (13), топит новый корень (15), возвращает <code>(priority, value)</code>. На пустой куче <code>IndexError</code></td></tr>
+<tr><td>18-21</td><td><code>peek</code>: смотрит корень, не удаляя. <b>O(1)</b></td></tr>
+<tr><td>29-36</td><td><code>_sift_up</code>: пока <code>items[i] &lt; items[parent]</code> (32), меняет местами (33). Родитель считается в строке 31</td></tr>
+<tr><td>38-51</td><td><code>_sift_down</code>: левый ребёнок <code>2*i+1</code> (41), правый <code>2*i+2</code> (42), выбирает меньшего из трёх (44-47), меняет и идёт вниз</td></tr>
+</table>
+<h3>Где используется (3 места, у каждого свой ключ приоритета)</h3>
+<table>
+<tr><th style="width:20%">Где</th><th style="width:30%">Ключ приоритета</th><th>Что получаем</th></tr>
+<tr><td><b>Очередь врача</b><br><code>doctor.py:26-37</code></td><td><code>appt_time</code> (время приёма)</td><td>Ожидающие приёмы кладём в кучу (30), <code>pop()</code> даёт <b>следующего пациента</b> (34), остальных достаём по порядку (36-37) и показываем списком «ожидают»</td></tr>
+<tr><td><b>Скорая помощь</b><br><code>emergency.py:27-38</code></td><td><code>(severity, arrived_at, case_id)</code> — кортеж</td><td>Сначала самая высокая срочность (1 — реанимация), при равной срочности тот, кто пришёл раньше, <code>case_id</code> делает ключи уникальными. Python сравнивает кортежи по элементам слева направо, поэтому лишний код не нужен</td></tr>
+<tr><td><b>Админ: мало на складе</b><br><code>admin.py:19-29</code></td><td><code>stock_qty</code> (остаток)</td><td>Кладём все лекарства (22-24), достаём <code>k=5</code> с наименьшим остатком (26-27). На дашборде это блок «Running out soon»</td></tr>
+</table>
+<h3>Сложность</h3>
+<table>
+<tr><th>Операция</th><th>Время</th><th>Почему</th></tr>
+<tr><td><code>push</code></td><td>O(log n)</td><td>«всплытие» максимум на высоту дерева, а высота = log₂ n</td></tr>
+<tr><td><code>pop</code></td><td>O(log n)</td><td>«погружение» максимум на высоту дерева</td></tr>
+<tr><td><code>peek</code></td><td><b>O(1)</b></td><td>минимум всегда в <code>items[0]</code></td></tr>
+<tr><td>Положить n и достать k (как в <code>admin.py</code>)</td><td>O(n log n + k log n)</td><td>n вставок по log n, k извлечений по log n</td></tr>
+<tr><td>Память</td><td>O(n)</td><td>один список</td></tr>
+</table>
+<h3>Другие варианты</h3>
+<table>
+<tr><th style="width:26%">Альтернатива</th><th>Почему не она</th></tr>
+<tr><td><code>sorted()</code> / <code>ORDER BY</code></td><td>Сортирует <b>всё</b> заново на каждый запрос: O(n log n). Куча даёт минимум за O(1), а позднюю запись (новый приём) добавляет за O(log n) без пересортировки</td></tr>
+<tr><td>Неотсортированный список + <code>min()</code></td><td>Каждый «достань следующего» стоит O(n)</td></tr>
+<tr><td>Отсортированный список</td><td>Вставка O(n)</td></tr>
+<tr><td>Встроенный <code>heapq</code></td><td>Быстрее (C), но курс требует свою реализацию</td></tr>
+</table>
+<div class="warn box"><b class="t">Честно про замер</b>На замере (раздел 8) встроенный <code>sorted()</code> быстрее нашей кучи по абсолютному времени: он написан на C, а куча на Python. Для 40 лекарств разница незаметна (17 мкс против 0,5 мкс). Если спросят, говорите: «Мы выбрали кучу ради правильной асимптотики и потому что очередь динамическая, а <code>sorted</code> всегда пересортировывает всё». Не утверждайте, что куча быстрее <code>sorted</code> на наших данных.</div>
+
+<h2 class="pb">5. Trie (префиксное дерево)</h2>
+<h3>Что это простыми словами</h3>
+<p>Каждая буква слова — это шаг по дереву. Слова «Amoxicillin» и «Ambroxol» делят общий путь <code>A → m</code>, потом расходятся. Чтобы найти все слова на «Am», достаточно дойти до узла <code>m</code> и собрать всё, что ниже. Количество шагов зависит от <b>длины префикса</b>, а не от количества слов в базе.</p>
+<pre>корень
+ └─ a
+     └─ m
+         ├─ o ─ x ─ i ─ c ─ i ─ l ─ l ─ i ─ n   (values: [Amoxicillin])
+         └─ b ─ r ─ o ─ x ─ o ─ l                (values: [Ambroxol])</pre>
+<h3>Код (<code>src/hms/ds/trie.py</code>)</h3>
+<table>
+<tr><th style="width:17%">Строки</th><th>Что делает</th></tr>
+<tr><td>4-7</td><td><code>TrieNode</code>: <code>children</code> — <b>наш HashTable</b> (6), <code>values</code> — список строк, которые заканчиваются в этом узле (7)</td></tr>
+<tr><td>15-24</td><td><code>insert</code>: идёт по буквам в нижнем регистре (17), создаёт недостающие узлы (19-21), в конце добавляет значение в <code>values</code> (23)</td></tr>
+<tr><td>26-32</td><td><code>_find_node</code>: идёт по префиксу, если пути нет, возвращает <code>None</code></td></tr>
+<tr><td>34-43</td><td><code>remove</code>: убирает значение (сравнение через <code>is</code>, то есть именно этот объект) — нужно, когда пациента переименовали</td></tr>
+<tr><td>49-55</td><td><code>starts_with(prefix, limit=10)</code>: находит узел префикса и собирает значения</td></tr>
+<tr><td>57-65</td><td><code>_collect</code>: рекурсивный обход поддерева с остановкой на <code>limit</code></td></tr>
+</table>
+<h3>Где используется</h3>
+<table>
+<tr><th style="width:23%">Trie</th><th>Что внутри и зачем</th></tr>
+<tr><td><code>indexes.medicine_names</code><br><span class="small">indexes.py:15, 66-68, 89-95</span></td><td>Название лекарства → строка. Врач набирает «Am» в рецепте, <code>visit.js:121</code> вызывает <code>/api/medicines?q=Am</code> (<code>api.py:9-16</code>), и сервер отвечает из памяти без SQL. Задержка перед запросом 100 мс (<code>visit.js:128</code>)</td></tr>
+<tr><td><code>indexes.patient_names</code><br><span class="small">indexes.py:14, 41-45, 71-86</span></td><td>Каждое <b>слово</b> имени → строка пациента (44), поэтому «Cla» найдёт и «Joseph Clark», и «Clara Smith». Поиск у регистратуры и врача (<code>search.js:71</code>, 120 мс, <code>api.py:19-27</code>)</td></tr>
+</table>
+<h3>Сложность</h3>
+<table>
+<tr><th>Операция</th><th>Время</th><th>Комментарий</th></tr>
+<tr><td><code>insert</code></td><td>O(L)</td><td>L — длина слова; <code>children.get/put</code> в среднем O(1)</td></tr>
+<tr><td><code>starts_with</code></td><td>O(L + m)</td><td>L — дойти до префикса, m — число узлов, посещённых для сбора ≤ <code>limit</code> результатов. <b>Не зависит от количества лекарств в базе</b></td></tr>
+<tr><td>Память</td><td>O(суммарная длина всех слов)</td><td>Это цена за скорость: каждый узел — это ещё и свой маленький HashTable</td></tr>
+</table>
+<h3>Другие варианты</h3>
+<table>
+<tr><th style="width:30%">Альтернатива</th><th>Почему не она</th></tr>
+<tr><td>SQL <code>LIKE 'Am%'</code> на каждую клавишу</td><td>Поход в БД на каждое нажатие. На нашем объёме БД отвечает быстро (0,012 мс на 40 лекарствах), но при росте данных и числа пользователей это нагрузка и задержка по сети</td></tr>
+<tr><td>Список + <code>startswith</code></td><td>O(n) на запрос: при 50 000 слов 875 мкс против 4 мкс у trie (замер)</td></tr>
+<tr><td>Отсортированный массив + бинарный поиск</td><td>Подходит для префикса, но вставка O(n); у нас пациентов регистрируют на ходу</td></tr>
+<tr><td>Массив из 26 детей в узле</td><td>Быстрее, но не работает с пробелами, цифрами, дефисами в названиях. Хэш-таблица в узле принимает любой символ</td></tr>
+</table>
+<div class="tip box"><b class="t">Тонкость, которую любят спрашивать</b><code>_collect</code> обходит детей в порядке <b>ящиков хэш-таблицы</b>, а не по алфавиту. Поэтому результат потом сортируется отдельно: <code>indexes.py:85</code> (пациенты по <code>full_name</code>) и <code>indexes.py:94</code> (лекарства по <code>name</code>).</div>
+
+<h2 class="pb">6. Алгоритмы поверх структур</h2>
+<h3>6.1. Поиск пациента <code>search_patients</code> (<code>indexes.py:71-86</code>)</h3>
+<ol>
+<li>Текст делится на слова (73). Первое слово ищем по trie: <code>starts_with(words[0], limit=500)</code> (75), это кандидаты.</li>
+<li>Один пациент может попасть дважды (оба слова имени подходят). <b>Дедупликация</b> через HashTable <code>seen</code> (76-81), O(1) на проверку.</li>
+<li>Остальные слова запроса проверяются по именам: <code>all(any(n.startswith(w)...))</code> (83), поэтому «clark jos» тоже находит.</li>
+<li>Сортировка по имени (85), срез по <code>limit</code> (86).</li>
+</ol>
+<p>Время: O(L + m) на trie + O(c) на дедупликацию (c ≤ 500) + O(r log r) на сортировку. Все слагаемые маленькие, потому что мы ограничили 500.</p>
+<h3>6.2. Группировка истории визитов <code>group_visits</code> (<code>queries.py:88-111</code>)</h3>
+<p>SQL-запрос истории (Q3) возвращает <b>одну строку на рецепт</b>, а на экране нужен <b>один визит со списком лекарств</b>. Функция идёт по строкам один раз и склеивает соседние строки одного визита: если <code>appointment_id</code> такой же, как у предыдущего (94), то добавляет лекарство (105-110), иначе начинает новый визит. Работает за <b>O(n)</b>, потому что запрос отсортирован так, что строки визита идут подряд. Альтернатива «отдельный запрос на каждый визит» дала бы проблему N+1 (много запросов).</p>
+<h3>6.3. Очередь с приоритетом: «следующий пациент» и «триаж»</h3>
+<p>Куча из раздела 4: <code>doctor.py:26-37</code> и <code>emergency.py:27-38</code>. Составной ключ <code>(severity, arrived_at, case_id)</code> реализует триаж (шкала ESI): самый тяжёлый первым, при равной тяжести первым пришедший.</p>
+<h3>6.4. Прочие алгоритмы</h3>
+<ul>
+<li><b>Сортировка</b> встроенная (<code>.sort()</code>, Timsort): O(n log n), используется после trie-поиска (<code>indexes.py:85,94</code>), на дашборде (<code>admin.py:37</code>), для списка случаев «в лечении» (<code>emergency.py:39</code>).</li>
+<li><b>Хэширование пароля</b> делает библиотека <code>werkzeug</code> (<code>auth.py:52</code>). Это не наш алгоритм, мы его не реализовывали.</li>
+</ul>
+
+<h2>7. Сложность: сводная таблица (можно показать на слайде)</h2>
+<table>
+<tr><th>Что делаем</th><th>Структура</th><th>У нас</th><th>Без неё</th></tr>
+<tr><td>Вход по email, проверка роли</td><td>HashTable</td><td>O(1) средн.</td><td>O(n) перебор или запрос в БД</td></tr>
+<tr><td>Карточка пациента по id</td><td>HashTable</td><td>O(1)</td><td>запрос в БД</td></tr>
+<tr><td>Дубли лекарства в рецепте</td><td>HashTable</td><td>O(1) на проверку</td><td>O(k) на проверку, O(k²) всего</td></tr>
+<tr><td>Подсказка лекарства / пациента</td><td>Trie</td><td>O(L + m)</td><td>O(n) на запрос</td></tr>
+<tr><td>Следующий пациент / случай</td><td>MinHeap</td><td>peek O(1), pop O(log n)</td><td>O(n log n) сортировка или O(n) поиск минимума</td></tr>
+<tr><td>Топ-5 по остаткам</td><td>MinHeap</td><td>O(n log n + 5 log n)</td><td>O(n log n)</td></tr>
+<tr><td>Склейка визитов</td><td>список</td><td>O(n)</td><td>N+1 запросов</td></tr>
+</table>
+
+<h2 class="pb">8. Сравнение двух подходов (с замерами)</h2>
+<p>Мы запустили замер на этом компьютере (Python 3.13, свои классы из <code>src/hms/ds</code>). Скрипт лежит в <code>docs/source/bench_ds.py</code>, запустить: <code>python docs/source/bench_ds.py</code>. Цифры у вас будут другими, но соотношения похожи.</p>
+<h3>Сравнение 1. Поиск по ключу: HashTable против перебора списка</h3>
+<table>
+<tr><th>Ключей (n)</th><th>HashTable, мкс</th><th>Перебор списка, мкс</th><th>Встроенный dict, мкс</th></tr>
+<tr><td>200 (как наши пациенты)</td><td>0,81</td><td>3,51</td><td>0,03</td></tr>
+<tr><td>5 000</td><td>0,92</td><td>92,22</td><td>0,04</td></tr>
+<tr><td>50 000</td><td>0,98</td><td>935,57</td><td>0,05</td></tr>
+</table>
+<p>Вывод: время HashTable почти не растёт с n (это и есть O(1)), перебор растёт линейно. На нашем масштабе (200) разница несущественная, но при росте она огромная. Встроенный dict быстрее нашей таблицы в десятки раз, потому что он на C.</p>
+<h3>Сравнение 2. Подсказка по префиксу: Trie против фильтра по списку</h3>
+<table>
+<tr><th>Слов (n)</th><th>Trie, мкс</th><th>Фильтр списка, мкс</th></tr>
+<tr><td>200</td><td>1,75</td><td>3,49</td></tr>
+<tr><td>5 000</td><td>2,08</td><td>88,04</td></tr>
+<tr><td>50 000</td><td>4,09</td><td>874,78</td></tr>
+</table>
+<p>Вывод: trie почти не зависит от n, фильтр растёт линейно.</p>
+<h3>Сравнение 3 (честное). MinHeap против <code>sorted()</code></h3>
+<table>
+<tr><th>Задача</th><th>MinHeap, мкс</th><th>sorted(), мкс</th></tr>
+<tr><td>Топ-5 из 40 (наши лекарства)</td><td>17,5</td><td>0,5</td></tr>
+<tr><td>Топ-5 из 5 000</td><td>1 830</td><td>372</td></tr>
+<tr><td>Топ-5 из 50 000</td><td>78 714</td><td>4 732</td></tr>
+<tr><td>Очередь 2 000 случаев: вставить и достать всех</td><td>4 709</td><td>155</td></tr>
+</table>
+<div class="bad box"><b class="t">Не говорите «куча быстрее сортировки»</b>В Python-реализации <code>sorted()</code> обгоняет нашу кучу, потому что написан на C. Преимущество кучи теоретическое: <code>peek</code> O(1), добавление нового элемента O(log n) без пересортировки. Честный ответ: «на 40 лекарствах разница в микросекундах, мы выбрали кучу за правильную асимптотику и потому что курс требует реализовать её самим».</div>
+<h3>Сравнение 4. SQL <code>LIKE</code> и наш trie в смысле «куда ходим»</h3>
+<p>Запрос <code>name like 'Am%'</code> в локальной БД на 40 лекарствах выполняется за 0,012 мс (план: Seq Scan, индекса по <code>name like</code> нет). То есть <b>само вычисление в БД тоже быстрое</b>. Аргумент за trie другой: (1) нет похода в БД на каждую клавишу (сеть, соединение: у нас каждое обращение открывает новое соединение, <code>db.py:12-22</code>), (2) работает без нагрузки на БД при росте пользователей. Цена: память процесса и необходимость держать индекс в синхронизации с БД.</p>
+
+<h2>9. Тесты и честные ограничения</h2>
+<h3>Тесты</h3>
+<table>
+<tr><th style="width:36%">Файл</th><th>Что проверяет</th></tr>
+<tr><td><code>tests/test_ds.py:5</code> <code>test_hash_table</code></td><td>put/get/замена значения/remove/contains, рост до 100 ключей и срабатывание <code>_resize</code> (<code>capacity &gt; 8</code>)</td></tr>
+<tr><td><code>tests/test_ds.py:32</code> <code>test_min_heap</code></td><td>порядок извлечения, <code>peek</code>, пустая куча</td></tr>
+<tr><td><code>tests/test_ds.py:62</code> <code>test_triage_keys</code></td><td>кортежный ключ триажа: тяжесть, потом время прихода</td></tr>
+<tr><td><code>tests/test_ds.py:85</code> <code>test_trie</code></td><td>insert/starts_with/remove/limit</td></tr>
+<tr><td><code>tests/test_app.py:207</code> <code>test_heap_matches_q5</code></td><td>куча на дашборде даёт те же 5 лекарств, что SQL-запрос Q5</td></tr>
+<tr><td><code>tests/test_app.py:616</code> <code>test_triage_order</code></td><td>очередь скорой помощи в правильном порядке</td></tr>
+</table>
+<p>Запуск: <code>python tests/test_ds.py</code> (не требует БД), <code>python tests/test_app.py</code> (нужны БД и заполненные данные).</p>
+<h3>Ограничения, которые лучше назвать самим</h3>
+<ul>
+<li><b>Индексы и счётчики rate limit в памяти одного процесса.</b> Поэтому на Render запускается <b>один</b> worker (<code>render.yaml</code>: <code>--workers 1</code>). С несколькими процессами каждый держал бы свою копию, и они бы расходились.</li>
+<li>Если менять данные в БД напрямую (psql, seed), приложение надо <b>перезапустить</b>: индекс строится в <code>app.py:19</code> только при старте.</li>
+<li><code>HashTable</code> только растёт: при удалении много ключей таблица не сжимается. Для нашего объёма это не важно.</li>
+<li>Худший случай хэш-таблицы O(n), если все ключи попадут в один ящик. Resize и хэш с множителем 31 делают это маловероятным (на замере самая длинная цепочка была 2-4 элемента).</li>
+<li>Куча в <code>admin.py</code> строится из n вставок за O(n log n). Можно улучшить до O(n) (<code>heapify</code>), если понадобится.</li>
+<li>Trie хранит данные в памяти ещё раз (память вместо скорости).</li>
+</ul>
+
+<h2>10. Вклад команды, вывод, пять навыков</h2>
+<h3>Вклад команды (заполните сами)</h3>
+<p>В отчёте проекта указаны Elbek Kurbanov (260773) и Yerkhan Nurulla (250385). Ваша договорённость: <b>структуры данных — один, база данных — другой</b>. Хэндаут требует показать, что каждый спроектировал и построил и где это в коде. По git это не доказать (все 37 коммитов с одного аккаунта), поэтому доказательством будут файлы, которые вы умеете объяснить:</p>
+<table>
+<tr><th style="width:16%">Участник</th><th>Что спроектировал и построил</th><th style="width:30%">Где посмотреть</th><th style="width:8%">Доля</th></tr>
+<tr><td>_____ (DS)</td><td>HashTable, MinHeap, Trie, <code>indexes.py</code>, очереди врача / скорой / склада, поиск, <code>test_ds.py</code></td><td><code>ds/*.py</code>, <code>indexes.py</code>, <code>routes/api.py</code>, <code>tests/test_ds.py</code></td><td>__%</td></tr>
+<tr><td>_____ (DB)</td><td>Схема, ограничения, запросы Q1-Q6, транзакции, индексы, тесты SQL, seed</td><td><code>sql/schema.sql</code>, <code>queries*.py</code>, <code>sql/tests_sql.sql</code>, <code>scripts/seed.py</code></td><td>__%</td></tr>
+</table>
+<p class="small">Но на вопросы по любой части должен ответить каждый (хэндаут). Поэтому прочитайте и этот файл, и файл по базе данных.</p>
+<h3>Вывод (проверяемые результаты)</h3>
+<ul>
+<li>Три структуры написаны с нуля и покрыты тестами; без <code>dict</code> и <code>heapq</code>.</li>
+<li>Вход, подсказки и очереди работают из памяти за O(1) / O(L) / O(log n).</li>
+<li>На замере у HashTable и Trie время почти не растёт с объёмом, у перебора растёт линейно.</li>
+<li>Ограничение: индексы живут в памяти одного процесса.</li>
+<li>Что дальше: общий кэш (Redis) или поиск внутри БД (<code>pg_trgm</code>), <code>heapify</code> за O(n).</li>
+</ul>
+<h3>Пять навыков (черновик, поправьте под себя)</h3>
+<ol>
+<li><b>Реализация структур с нуля</b> и разбор их сложности: <code>ds/*.py</code>.</li>
+<li><b>Выбор структуры под задачу:</b> HashTable для точного поиска, Trie для префикса, MinHeap для приоритетов.</li>
+<li><b>Согласованность кэша и БД:</b> запись в БД, потом в индекс (<code>indexes.py:55-63</code>).</li>
+<li><b>Тестирование и измерение:</b> <code>test_ds.py</code>, замеры, сравнение с альтернативами.</li>
+<li><b>Работа в команде и Git:</b> разделение на DS и DB и интеграция в одном приложении.</li>
+</ol>
+
+<h2 class="pb">11. Сценарий демо (часть про структуры)</h2>
+<p>Перед защитой утром: <code>python scripts/init_db.py</code>, потом <code>python -m hms</code> (в seed приёмы привязаны к сегодняшнему дню, а индексы строятся при старте). Пароль всех демо-аккаунтов <code>password123</code>.</p>
+<ol>
+<li><b>Вход</b> <code>patient1@mail.uz</code>. Скажите: «email ищется в хэш-таблице <code>indexes.users</code>, это <code>auth.py:50</code>, O(1). Пароль сравниваем по хэшу».</li>
+<li><b>Врач</b> <code>doctor1@hospital.uz</code>: синяя карточка «Next patient». «Это <code>peek/pop</code> из min-heap, <code>doctor.py:26-37</code>, ключ — время приёма».</li>
+<li><b>Start visit</b>, в рецепте набрать «Am»: подсказки. «Каждое нажатие — это поиск префикса в trie, без запроса в БД: <code>api.py:12</code> → <code>indexes.py:93</code> → <code>trie.py:49</code>».</li>
+<li>Добавить то же лекарство дважды: ошибка «added twice». «Дубликаты ловит HashTable <code>seen</code>, <code>doctor.py:50-57</code>».</li>
+<li><b>Регистратура</b> <code>reception1@hospital.uz</code>: 2-3 буквы фамилии, результаты сразу. «Trie по словам имени, <code>indexes.py:71-86</code>».</li>
+<li><b>Админ</b> <code>admin@hospital.uz</code>: блок «Running out soon». «Куча по остатку, <code>admin.py:19-29</code>. Тест <code>test_heap_matches_q5</code> проверяет, что она совпадает с SQL».</li>
+<li><b>Скорая</b> <code>nurse1@hospital.uz</code>: очередь по срочности. «Ключ-кортеж, <code>emergency.py:31</code>».</li>
+<li>Если просят код: открыть <code>ds/hash_table.py</code>, показать <code>_hash</code>, <code>put</code>, <code>_resize</code>; запустить <code>python tests/test_ds.py</code>.</li>
+</ol>
+
+<h2 class="pb">12. Вопросы и ответы</h2>
+<p class="small">Зелёным (курсив) короткая фраза на английском, если защита идёт по-английски. «Где» — куда открыть в коде.</p>
+
+<div class="qa"><div class="q">1. Какие структуры данных вы использовали?</div><div class="a">HashTable, MinHeap и Trie, все написаны с нуля. Плюс HashTable внутри Trie для детей узла.<div class="en">We used a hash table, a min-heap and a trie, all implemented from scratch.</div></div><div class="w">Где: <code>ds/*.py</code>, карта в разделе 2.</div></div>
+<div class="qa"><div class="q">2. Как работает ваша хэш-таблица? Как решаете коллизии?</div><div class="a">Цепочки: ящик это список пар. Хэш <code>h = h*31 + ord(ch)</code> по символам ключа, затем <code>% capacity</code>. Если ключ уже есть, значение заменяется.</div><div class="w">Где: <code>hash_table.py:7-23</code>.</div></div>
+<div class="qa"><div class="q">3. Когда и зачем таблица расширяется?</div><div class="a">Когда <code>size/capacity &gt; 0.75</code>: capacity удваивается и все ключи вставляются заново, потому что номер ящика зависит от capacity. Один resize стоит O(n), но он редкий, поэтому в среднем <code>put</code> остаётся O(1) (амортизированно).</div><div class="w">Где: <code>hash_table.py:22, 48-55</code>.</div></div>
+<div class="qa"><div class="q">4. Почему не использовали встроенный dict?</div><div class="a">dict это тоже хэш-таблица, и он быстрее. Курс требует показать структуру самим, поэтому мы её реализовали и объясняем, как она устроена. На замере наш HashTable ведёт себя как O(1): 0,81 мкс при 200 ключах и 0,98 мкс при 50 000.</div></div>
+<div class="qa"><div class="q">5. Худший случай хэш-таблицы?</div><div class="a">Все ключи в одном ящике: O(n) на операцию. Хорошая хэш-функция и resize при 0,75 делают это маловероятным; на замере самая длинная цепочка была 2-4 элемента.</div></div>
+<div class="qa"><div class="q">6. Зачем вообще хэш-таблица, если есть БД?</div><div class="a">Вход и проверка роли происходят на каждом клике. Запрос в БД на каждый клик это поход по сети. В памяти это O(1).</div><div class="w">Где: <code>access.py:19</code>, <code>auth.py:50</code>.</div></div>
+<div class="qa"><div class="q">7. Как работает куча? Формулы индексов?</div><div class="a">Массив. Родитель <code>(i-1)//2</code>, дети <code>2i+1</code> и <code>2i+2</code>. Push: добавить в конец и «всплыть». Pop: поменять корень с последним, убрать, «утопить». Оба O(log n), потому что высота дерева log n.</div><div class="w">Где: <code>min_heap.py:5-16, 29-51</code>.</div></div>
+<div class="qa"><div class="q">8. Зачем куча, если в SQL есть ORDER BY?</div><div class="a">ORDER BY сортирует всё заново на каждый запрос. Куча даёт минимум за O(1), следующий за O(log n) и принимает новую запись за O(log n) без пересортировки.<div class="en">ORDER BY re-sorts everything on every request; the heap gives the minimum in O(1).</div></div><div class="w">Честно: на 40 лекарствах разница не видна, а <code>sorted()</code> в Python быстрее по абсолютному времени (раздел 8).</div></div>
+<div class="qa"><div class="q">9. Как работает триаж скорой помощи?</div><div class="a">Ключ кучи кортеж <code>(severity, arrived_at, case_id)</code>. Python сравнивает слева направо: сначала тяжесть (1 = реанимация), при равной тяжести более раннее время прихода, <code>case_id</code> делает ключи уникальными.</div><div class="w">Где: <code>emergency.py:27-38</code>, тест <code>test_ds.py:62</code>.</div></div>
+<div class="qa"><div class="q">10. Как работает очередь врача?</div><div class="a">Приёмы со статусом booked кладутся в кучу по времени. Первый <code>pop</code> это «следующий пациент», остальные по порядку это ожидающие.</div><div class="w">Где: <code>doctor.py:26-37</code>.</div></div>
+<div class="qa"><div class="q">11. Зачем нужен trie, если у PostgreSQL есть LIKE 'Am%'?</div><div class="a">LIKE это поход в БД на каждое нажатие клавиши. Trie отвечает из памяти за O(L), где L длина префикса, и это не зависит от числа лекарств. Цена: память и необходимость синхронизации. Это обмен скорости на память.<div class="en">LIKE is a round trip to the database on every key press; the trie answers from memory in O(L).</div></div></div>
+<div class="qa"><div class="q">12. Почему trie построен на вашей хэш-таблице?</div><div class="a">У узла могут быть любые символы (буквы, пробелы, цифры). Хэш-таблица даёт O(1) на следующий символ без массива из 26 ячеек, и мы переиспользуем свою структуру.</div><div class="w">Где: <code>trie.py:6</code>.</div></div>
+<div class="qa"><div class="q">13. Как ищете пациента по фамилии?</div><div class="a">Каждое слово имени вставлено в trie отдельно, поэтому префикс любого слова находит пациента. Дубликаты убираются хэш-таблицей <code>seen</code>.</div><div class="w">Где: <code>indexes.py:41-45, 71-86</code>.</div></div>
+<div class="qa"><div class="q">14. Результат trie не по алфавиту. Почему?</div><div class="a"><code>_collect</code> обходит детей в порядке ящиков хэш-таблицы. Поэтому мы отдельно сортируем результат.</div><div class="w">Где: <code>indexes.py:85, 94</code>.</div></div>
+<div class="qa"><div class="q">15. Что происходит со структурами, когда данные меняются?</div><div class="a">Сначала запись в PostgreSQL, потом обновление индекса в том же запросе: <code>add_patient</code>, <code>add_medicine</code>, <code>update_patient</code>. После перезапуска всё строится заново из БД, БД остаётся источником истины.</div><div class="w">Где: <code>indexes.py:41-68</code>, <code>forms.py:56</code>, <code>auth.py:83</code>.</div></div>
+<div class="qa"><div class="q">16. Что если пациента переименовали?</div><div class="a"><code>update_patient</code> убирает старую запись из каждого слова старого имени в trie (<code>trie.remove</code>), убирает старый email из таблицы входа, если он изменился, и добавляет новую.</div><div class="w">Где: <code>indexes.py:55-63</code>.</div></div>
+<div class="qa"><div class="q">17. Какая сложность поиска пациента?</div><div class="a">O(L + m) на trie, плюс O(c) на дедупликацию (c ≤ 500), плюс O(r log r) на сортировку результата. Мы ограничили кандидатов 500, поэтому всё мало.</div></div>
+<div class="qa"><div class="q">18. Какая сложность топ-5 лекарств на дашборде?</div><div class="a">n вставок по log n, потом 5 извлечений по log n: O(n log n). Если бы нужно было быстрее, можно построить кучу за O(n) (<code>heapify</code>).</div><div class="w">Где: <code>admin.py:19-29</code>.</div></div>
+<div class="qa"><div class="q">19. Зачем <code>group_visits</code>, это же не структура?</div><div class="a">Это алгоритм: один проход O(n) по строкам Q3, склеивает рецепты одного визита. Альтернатива «запрос на каждый визит» это проблема N+1.</div><div class="w">Где: <code>queries.py:88-111</code>.</div></div>
+<div class="qa"><div class="q">20. Какую память вы тратите?</div><div class="a">HashTable O(n + capacity), куча O(n), trie O(суммарная длина слов). Данные дублируются в памяти и в БД: это цена скорости чтения.</div></div>
+<div class="qa"><div class="q">21. Что будет, если запустить несколько процессов сервера?</div><div class="a">У каждого своя копия индексов, и они разойдутся. Поэтому на Render запускается один worker. В продакшене нужен общий кэш или поиск внутри БД (<code>pg_trgm</code>).</div><div class="w">Где: <code>render.yaml</code>.</div></div>
+<div class="qa"><div class="q">22. Что, если данные изменили прямо в БД?</div><div class="a">Индекс устареет, нужен перезапуск приложения (строится в <code>app.py:19</code>).</div></div>
+<div class="qa"><div class="q">23. Какие структуры ещё подошли бы для поиска по префиксу?</div><div class="a">Отсортированный массив с бинарным поиском (вставка O(n)), сбалансированное дерево (O(log n), но сложнее), SQL <code>LIKE</code> (поход в БД). Trie даёт O(L) независимо от n.</div></div>
+<div class="qa"><div class="q">24. Почему куча, а не отсортированный список для очереди?</div><div class="a">У отсортированного списка вставка O(n), у кучи O(log n). Очередь меняется (поздняя запись).</div></div>
+<div class="qa"><div class="q">25. Как вы тестировали структуры?</div><div class="a">Юнит-тесты на каждую структуру (<code>test_ds.py</code>), включая рост до 100 ключей и триаж, плюс <code>test_heap_matches_q5</code>: куча на дашборде должна дать те же 5 лекарств, что SQL.</div></div>
+<div class="qa"><div class="q">26. Почему триаж ключом-кортежем, а не отдельными полями?</div><div class="a">Python сравнивает кортежи по элементам слева направо, куче достаточно одного сравнения <code>&lt;</code>. Это позволяет не менять код кучи под конкретную задачу.</div></div>
+<div class="qa"><div class="q">27. Почему у вас <code>remove</code> в trie сравнивает через <code>is</code>?</div><div class="a">Нужно удалить именно тот объект строки, который вставляли, а не любой равный по значению. Два пациента с одинаковым именем это разные записи.</div><div class="w">Где: <code>trie.py:38-39</code>.</div></div>
+<div class="qa"><div class="q">28. Что бы вы улучшили?</div><div class="a">Общий кэш для нескольких процессов; <code>heapify</code> за O(n); сжатие хэш-таблицы при удалении; поиск по подстроке (не только по префиксу).</div></div>
+<div class="qa"><div class="q">29. Покажите, где создаётся / заполняется / читается структура X.</div><div class="a">Раздел 2: таблица «создают → заполняют → читают» с файлами и строками для всех трёх структур.</div></div>
+<div class="qa"><div class="q">30. Покажите код и запустите.</div><div class="a">Откройте <code>ds/hash_table.py</code>, <code>python tests/test_ds.py</code>, затем демо из раздела 11.</div></div>
+<div class="qa"><div class="q">31. Где ещё используется ваша хэш-таблица? (rate limiting)</div><div class="a">В ограничении попыток входа: ключ это email, значение <code>[начало окна, число неудач]</code>. Проверка лимита и обновление счётчика стоят O(1). Метод fixed window: 5 неудач за 60 секунд, потом отказ 429. Старые окна чистятся, когда в таблице больше 1000 записей.<div class="en">The sign-in rate limit stores a counter per email in our hash table, so each check is O(1).</div></div><div class="w">Где: <code>ratelimit.py:17-46</code>, <code>auth.py:45-57</code>, тест <code>tests/test_ratelimit.py</code>.</div></div>
+
+</body></html>

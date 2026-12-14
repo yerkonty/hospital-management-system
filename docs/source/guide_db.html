@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>HMS: шпаргалка по базе данных</title>
+<link rel="stylesheet" href="guide.css"></head><body>
+
+<div class="cover">
+<h1>HMS · База данных</h1>
+<div class="sub">Шпаргалка для защиты: Database Systems and Application Development, Fall 2026</div>
+<p>Файл для вас двоих: прочитать, понять и знать, <b>какое правило где лежит (в БД и в коде) и что отвечать на вопросы</b>. Номера строк относятся к коммиту <code>7714929</code> плюс добавленный rate limiting (<code>ratelimit.py</code>, <code>auth.py</code>). Если вы поменяете файл, строки сдвинутся. Все цифры про запросы и данные взяты из локальной базы <code>hospital</code> (PostgreSQL 18.6), а не придуманы.</p>
+<div class="toc">
+<div>1. Проект и цели</div><div>2. Стек, архитектура, СУБД</div>
+<div>3. ERD (диаграмма)</div><div>4. Таблицы и ограничения (R1–R20)</div>
+<div>5. Нормализация простыми словами</div><div>6. Запросы Q1–Q6 и остальные</div>
+<div>7. Индексы + замеры</div><div>8. Транзакции и гонки</div>
+<div>9. Безопасность</div><div>10. Подключение, данные, бэкап, тесты</div>
+<div>11. Rate limiting (/login)</div><div>12. Вклад, вывод, 5 навыков</div>
+<div>13. Сценарий демо</div><div>14. Вопросы и ответы (35 штук)</div>
+</div>
+</div>
+
+<div class="box bad"><b class="t">Главное, что нужно знать до защиты</b>
+<b>1.</b> Rate limiting реализован <b>только на входе</b> (<code>/login</code>): fixed window, 5 неудачных попыток в минуту на email, файл <code>src/hms/ratelimit.py</code>. На остальные запросы лимита нет (раздел 11). <b>2.</b> В <code>README.md</code> написано «8 tables», а в схеме сейчас <b>16 таблиц</b>. Говорите 16, а 8 было в proposal. <b>3.</b> Приложение подключается к БД <b>одним пользователем</b>, отдельных ролей PostgreSQL нет, роли реализованы в приложении (раздел 9).</div>
+
+<div class="box warn"><b class="t">Что требует хэндаут Databases</b>
+Фронт и бэк (критерии, альтернативы) · архитектура (монолит или микросервисы) · СУБД и почему · ERD · таблицы и ограничения · нормализация (минимум 3NF) · запросы (insert, update, delete, join, group by, агрегаты) · индексы и их эффект · транзакции и конкурентность · безопасность (роли, пароли, SQL-инъекции) · подключение, данные, бэкап, тесты с неверным вводом · rate limiting · пять навыков. Если пункт не относится к проекту, надо так и сказать. Принести: слайды, proposal, работающую программу, ERD, БД с данными, открытый код.</div>
+
+<h2>1. Проект и цели (мотивация, обзор)</h2>
+<p><b>Мотивация.</b> Клиники на бумаге или в таблицах теряют записи, записывают двух пациентов на одно время к врачу, не видят, какие лекарства заканчиваются. <b>HMS</b> — веб-приложение для небольшой клиники: пациент записывается на приём, врач ведёт очередь, пишет диагноз и рецепт, регистратура регистрирует пациентов, админ смотрит статистику, медсестра принимает срочные случаи и ведёт койки, фармацевт следит за складом.</p>
+<h3>Цели для базы данных (проверяемые)</h3>
+<ol>
+<li><b>Хранить</b> всё в 3NF без повторяющихся данных (пациенты, врачи, приёмы, диагнозы, рецепты, лекарства, койки, скорая, склад).</li>
+<li><b>Не допустить</b> двойной записи к врачу на одно время и приёма вне рабочих часов: на уровне БД, а не только кода.</li>
+<li><b>Сохранять</b> диагноз, рецепты и смену статуса приёма атомарно: всё или ничего (транзакция).</li>
+<li><b>Защитить</b> данные: роли, хэши паролей, параметризованные запросы.</li>
+<li><b>Проверить</b> все правила тестами в БД (<code>sql/tests_sql.sql</code>).</li>
+</ol>
+
+<h2>2. Стек, архитектура и выбор СУБД</h2>
+<table>
+<tr><th style="width:14%">Часть</th><th style="width:21%">Выбрали</th><th style="width:34%">Почему</th><th>Альтернативы</th></tr>
+<tr><td><b>Front end</b></td><td>HTML-шаблоны Jinja2 + свой CSS + небольшой JS</td><td>Не нужен отдельный сервер и сборка, команда знает Python, JS нужен только для подсказок (<code>static/search.js</code>, <code>visit.js</code>)</td><td>React / Vue: отдельный проект, API и сборка; больше времени</td></tr>
+<tr><td><b>Back end</b></td><td>Python 3.13 + Flask 3, один blueprint на роль</td><td>Лёгкий, быстро писать; тот же язык, что и структуры данных</td><td>Django (тяжелее, свои ORM и админка), FastAPI, Node.js</td></tr>
+<tr><td><b>СУБД</b></td><td>PostgreSQL 18 (схема совместима с 16+), драйвер psycopg 3</td><td>Нужны то, чего нет в простых СУБД: <b>частичные уникальные индексы</b>, триггеры PL/pgSQL, <code>generate_series</code>, оконные функции <code>rank()</code>, <code>FILTER</code>, строгие <code>CHECK</code></td><td>SQLite: один файл и один писатель за раз, нет серверных пользователей, слабее для многопользовательского сайта; MySQL: нет частичных индексов; MongoDB: данные реляционные, нужны FK и транзакции</td></tr>
+</table>
+<h3>Архитектура: монолит</h3>
+<p>Одно приложение Flask (<code>app.py:16-17</code> подключает 13 blueprints), одна БД, один процесс. Это <b>монолит</b>: на одну клинику и маленькую команду микросервисы добавили бы сетевые вызовы, отдельные деплои и проблему согласованности данных между сервисами без выгоды. Монолит позволяет делать атомарные транзакции по нескольким таблицам (диагноз + рецепты + статус).</p>
+<pre>браузер → Flask-маршрут (routes/*.py)
+            ├─ require_role()          проверка роли (access.py:9-25)
+            ├─ indexes.* (память)      быстрые чтения: вход, подсказки   [часть DS]
+            └─ queries*.py → db.query() → PostgreSQL (SQL с параметрами %s)
+          → render_template() → HTML</pre>
+
+<h2 class="pb">3. ERD (диаграмма сущностей и связей)</h2>
+<p>В схеме <b>16 таблиц</b>. Ядро из proposal (8): department, doctor, staff, patient, appointment, diagnosis, medicine, prescription. Расширения: room, bed, admission, emergency_case, supply, attendance, notification, audit_log.</p>
+<!--ERD-->
+<h3>Связи и кардинальности (словами)</h3>
+<table>
+<tr><th style="width:34%">Связь</th><th style="width:11%">Тип</th><th>Как реализована</th></tr>
+<tr><td>department — doctor</td><td>1 : N</td><td><code>doctor.department_id</code> FK, not null</td></tr>
+<tr><td>department — room</td><td>1 : N</td><td><code>room.department_id</code> FK</td></tr>
+<tr><td>room — doctor</td><td>1 : 0..1</td><td><code>doctor.room_id</code> + частичный unique <code>uq_doctor_room</code> (два врача в одной комнате нельзя), составной FK (R8): комната из <b>того же отделения</b></td></tr>
+<tr><td>patient — doctor</td><td><b>M : N</b></td><td>через таблицу <code>appointment</code> (приём — это связь пациента и врача с датой и временем)</td></tr>
+<tr><td>appointment — diagnosis</td><td>1 : 0..1</td><td><code>diagnosis.appointment_id</code> not null <b>unique</b> (R3)</td></tr>
+<tr><td>diagnosis — medicine</td><td><b>M : N</b></td><td>через таблицу <code>prescription</code> (R4, R5)</td></tr>
+<tr><td>room — bed</td><td>1 : N</td><td><code>bed</code> ссылается на <code>room(room_id, room_type)</code>, а <code>room_type</code> зафиксирован как 'ward' (R12): койка только в палате</td></tr>
+<tr><td>bed — admission, patient — admission</td><td>1 : N</td><td>FK; активная госпитализация одна на койку и одна на пациента (R14, частичные unique)</td></tr>
+<tr><td>patient — emergency_case</td><td>0..1 : N</td><td><code>patient_id</code> может быть <code>NULL</code> (неизвестный пациент без карточки)</td></tr>
+<tr><td>staff — attendance</td><td>1 : N</td><td>unique <code>(staff_id, work_date)</code>: одна отметка в день (R17)</td></tr>
+<tr><td>notification — patient / doctor / staff</td><td>N : 1 из трёх</td><td>три nullable FK + <code>check (num_nonnulls(...) = 1)</code>: ровно один получатель (R18)</td></tr>
+<tr><td>staff — patient</td><td>1 : N</td><td><code>patient.registered_by</code>: кто зарегистрировал (может быть <code>NULL</code> для самостоятельной регистрации)</td></tr>
+<tr><td>audit_log</td><td>без FK</td><td>намеренно: лог должен пережить удалённые строки, а действующим лицом может быть кто угодно или никто (неудачный вход)</td></tr>
+</table>
+
+<h2 class="pb">4. Таблицы и ограничения (где в <code>sql/schema.sql</code>)</h2>
+<p>Ограничения (constraints) — это правила, которые <b>сама БД</b> не даст нарушить, даже если приложение забудет проверить. Это главный аргумент защиты: правило в БД работает при любом способе записи (сайт, psql, скрипт).</p>
+<table>
+<tr><th style="width:5%">№</th><th style="width:30%">Правило</th><th style="width:34%">Чем реализовано</th><th>Строки</th></tr>
+<tr><td>R1</td><td>Нет двух активных приёмов у врача в один слот</td><td><b>частичный unique-индекс</b> <code>uq_doctor_slot (doctor_id, appt_date, appt_time) where status &lt;&gt; 'cancelled'</code></td><td><code>schema.sql:78-80</code></td></tr>
+<tr><td>R2</td><td>Приём в рабочие часы врача</td><td><b>триггер</b> <code>trg_working_hours</code> + функция <code>check_working_hours()</code>, потому что CHECK не видит другую таблицу</td><td><code>82-104</code></td></tr>
+<tr><td>R3</td><td>Один диагноз на приём</td><td><code>diagnosis.appointment_id not null unique</code></td><td><code>109</code></td></tr>
+<tr><td>R4</td><td>Лекарство один раз в рецепте, дни &gt; 0, остаток ≥ 0</td><td><code>unique (diagnosis_id, medicine_id)</code>, <code>check (duration_days &gt; 0)</code>, <code>check (stock_qty &gt;= 0)</code></td><td><code>131, 130, 119</code></td></tr>
+<tr><td>R5</td><td>Связь диагноз — лекарство M:N</td><td>таблица <code>prescription</code></td><td><code>125-132</code></td></tr>
+<tr><td>R6</td><td>Каждый видит только своё</td><td>в БД ничего; в коде <code>access.require_role()</code> и <code>where patient_id = %s</code> / <code>doctor_id = %s</code></td><td><code>access.py:9-25</code></td></tr>
+<tr><td>R7</td><td>Номер комнаты уникален</td><td><code>room_no unique</code>, <code>room_type check</code></td><td><code>14-22</code></td></tr>
+<tr><td>R8, R8b</td><td>Комната врача из его отделения; две врача не делят комнату</td><td><b>составной FK</b> <code>(room_id, department_id) → room(room_id, department_id)</code> + частичный unique</td><td><code>36-37, 40</code></td></tr>
+<tr><td>R12</td><td>Койка только в палате</td><td><code>bed.room_type check ('ward')</code> + составной FK на <code>room(room_id, room_type)</code>, без триггера</td><td><code>136-143</code></td></tr>
+<tr><td>R13</td><td>Выписка не раньше госпитализации</td><td><code>check (discharged_at is null or discharged_at &gt;= admitted_at)</code></td><td><code>155</code></td></tr>
+<tr><td>R14</td><td>Одна койка — один пациент; один пациент — одна койка</td><td>частичные unique <code>uq_bed_occupied</code>, <code>uq_patient_admitted</code> <code>where discharged_at is null</code></td><td><code>160-161</code></td></tr>
+<tr><td>R15, R16</td><td>Срочность 1–5; у случая «в лечении» или «закрыт» есть врач; <code>closed_at</code> задан ровно когда закрыт</td><td>три <code>check</code></td><td><code>169, 177-178</code></td></tr>
+<tr><td>R17</td><td>Одна отметка в день; выход позже входа</td><td><code>unique (staff_id, work_date)</code>, <code>check (check_out &gt; check_in)</code></td><td><code>198-199</code></td></tr>
+<tr><td>R18</td><td>У уведомления ровно один получатель</td><td><code>check (num_nonnulls(patient_id, doctor_id, staff_id) = 1)</code></td><td><code>215</code></td></tr>
+<tr><td>R19</td><td>Авто-уведомление «заканчивается»</td><td><b>триггер</b> <code>trg_low_supply</code> после update остатка, вставляет уведомления в той же транзакции</td><td><code>222-242</code></td></tr>
+<tr><td>R20</td><td>Журнал аудита только добавляется</td><td><b>триггер</b> <code>trg_audit_append_only</code> запрещает update и delete</td><td><code>261-269</code></td></tr>
+</table>
+<h3>Типы данных и «обычные» ограничения (что можно показать)</h3>
+<ul>
+<li><b>Первичные ключи:</b> <code>serial primary key</code> во всех таблицах (<code>audit_log</code> — <code>bigserial</code>).</li>
+<li><b>Внешние ключи:</b> например <code>appointment.patient_id → patient</code>, <code>appointment.doctor_id → doctor</code> (<code>schema.sql:67-68</code>). Поэтому приём к несуществующему пациенту вставить нельзя (тест T2).</li>
+<li><b>NOT NULL:</b> почти все обязательные поля. <b>UNIQUE:</b> <code>email</code> у doctor, staff, patient; <code>department.name</code>; <code>medicine.name</code>.</li>
+<li><b>CHECK:</b> <code>status in ('booked','completed','cancelled')</code> (<code>:72</code>), <code>birth_date &lt;= current_date</code> (<code>:58</code>), <code>role in (...)</code> (<code>:47</code>), <code>work_end &gt; work_start</code> (<code>:34</code>), <code>unit_price &gt;= 0</code> (<code>:120</code>).</li>
+<li><b>Типы:</b> <code>time</code> для рабочих часов и времени приёма, <code>date</code> для дат, <code>timestamptz</code> для моментов времени (госпитализация, скорая), <code>numeric(10,2)</code> для цены (не <code>float</code>, чтобы не было ошибок округления), <code>varchar(n)</code> с длинами, <code>text</code> для диагноза.</li>
+</ul>
+<div class="say box"><b class="t">Что сказать про R1 (слот врача)</b>Обычный UNIQUE не подошёл бы: отменённый приём остался бы в таблице и блокировал бы слот навсегда. Поэтому индекс <b>частичный</b>: он учитывает только строки, где <code>status &lt;&gt; 'cancelled'</code>. Тест <code>T1b</code> в <code>tests_sql.sql</code> показывает, что после отмены тот же слот снова можно занять.</div>
+
+<h2 class="pb">5. Нормализация простыми словами</h2>
+<p><b>Нормализация</b> — это способ так разложить данные по таблицам, чтобы <b>одна и та же информация хранилась ровно в одном месте</b>. Иначе возникают аномалии: поменяли название отделения в одной строке и забыли в другой, и данные противоречат друг другу.</p>
+<h3>Исходная «плохая» таблица (0NF)</h3>
+<pre>визит(пациент, телефон, врач, отделение, этаж, дата, диагноз, лекарство1, лекарство2, лекарство3)</pre>
+<p>Здесь телефон пациента повторяется на каждый его визит, название отделения повторяется на каждый визит врача, а лекарства «в столбик».</p>
+<h3>Три нормальные формы, по порядку</h3>
+<table>
+<tr><th style="width:11%">Форма</th><th style="width:34%">Правило (по-человечески)</th><th>Как это у нас</th></tr>
+<tr><td><b>1NF</b></td><td>В ячейке одно значение. Нет повторяющихся групп (лекарство1, лекарство2…)</td><td>Лекарства вынесены в <code>prescription</code>: <b>одна строка на каждое лекарство</b>, а не столбцы <code>medicine1..3</code></td></tr>
+<tr><td><b>2NF</b></td><td>Если ключ составной, каждая неключевая колонка зависит от <b>всего</b> ключа, а не от его части</td><td>В <code>prescription</code> есть <code>dosage</code> и <code>duration_days</code>: они относятся к паре «этот диагноз + это лекарство». Название лекарства <b>не хранится</b> в <code>prescription</code> (оно зависело бы только от <code>medicine_id</code>, то есть от части ключа), оно лежит в <code>medicine</code></td></tr>
+<tr><td><b>3NF</b></td><td>Неключевая колонка зависит <b>только от ключа</b>, а не от другой неключевой колонки (нет «цепочек»)</td><td>В <code>appointment</code> нет названия отделения: цепочка <code>appointment → doctor_id → department_id → name</code>. Название лежит в <code>department</code> один раз, и при переименовании меняется одна строка</td></tr>
+</table>
+<div class="tip box"><b class="t">Простой тест на 3NF одной фразой</b>«Каждая колонка описывает только ключ строки, весь ключ и ничего, кроме ключа». Если в таблице <code>appointment</code> держать <code>department_name</code>, то он описывает врача, а не приём, значит это нарушение.</div>
+<h3>Три аномалии, которых мы избегаем</h3>
+<ul>
+<li><b>Update:</b> название отделения хранится в одной строке, поэтому не может «разойтись».</li>
+<li><b>Insert:</b> можно добавить лекарство или врача, у которых ещё нет приёмов.</li>
+<li><b>Delete:</b> удаление последнего приёма врача не уничтожает данные врача.</li>
+</ul>
+<h3>Где мы сознательно отступаем (честно скажите сами)</h3>
+<table>
+<tr><th style="width:27%">Место</th><th>Отступление и почему это нормально</th></tr>
+<tr><td><code>emergency_case.patient_name</code></td><td>Имя дублируется с <code>patient.full_name</code>. Причина: в скорую приходят <b>неизвестные пациенты без карточки</b>, поэтому <code>patient_id</code> может быть <code>NULL</code>, а имя всё равно нужно показывать (<code>schema.sql:166-167</code>)</td></tr>
+<tr><td><code>bed.room_type</code></td><td>Копия <code>room.room_type</code>. Нужна, чтобы составной FK гарантировал «койка только в палате» без триггера (R12). Значение зафиксировано <code>check (room_type = 'ward')</code>, поэтому разойтись не может</td></tr>
+<tr><td><code>unique (room_id, department_id)</code>, <code>unique (room_id, room_type)</code> в <code>room</code></td><td>Не нарушение: это дополнительные ключи, на которые ссылаются составные FK</td></tr>
+<tr><td>Три пользовательские таблицы</td><td><code>patient</code>, <code>doctor</code>, <code>staff</code> у каждой свои поля (<code>work_start</code>, <code>role</code>, <code>birth_date</code>), поэтому не склеены в одну; единый вход в приложении сделан индексом <code>indexes.users</code> (часть DS)</td></tr>
+</table>
+<p><b>Вывод:</b> таблицы в <b>3NF</b>, с двумя осознанными и обоснованными отступлениями выше.</p>
+
+<h2>6. Запросы: Q1–Q6 и остальные</h2>
+<p>Все SQL-запросы приложения лежат в <code>src/hms/queries*.py</code>, а Q1–Q6 дублируются в <code>sql/queries.sql</code> (запуск в psql). Значения всегда передаются параметрами (<code>%s</code>).</p>
+<table>
+<tr><th style="width:5%">Q</th><th style="width:22%">Что делает</th><th style="width:24%">Функция</th><th>Какие приёмы SQL показывает</th></tr>
+<tr><td>Q1</td><td>Свободные слоты врача на день</td><td><code>free_slots</code> <code>queries.py:5-21</code></td><td><code>generate_series</code> строит слоты по 30 минут от <code>work_start</code> до <code>work_end - 30 мин</code>; <code>NOT IN (подзапрос)</code> убирает занятые (отменённые не считаются)</td></tr>
+<tr><td>Q2</td><td>Расписание врача на день</td><td><code>doctor_schedule</code> <code>:24-34</code></td><td><b>INNER JOIN</b> appointment ↔ patient, фильтр, <code>ORDER BY</code></td></tr>
+<tr><td>Q3</td><td>История пациента</td><td><code>patient_history</code> <code>:36-50</code></td><td>4 соединения: <b>INNER JOIN</b> doctor, department, diagnosis; <b>LEFT JOIN</b> prescription и medicine (визит без лекарств остаётся)</td></tr>
+<tr><td>Q4</td><td>Приёмы по отделениям и месяцам</td><td><code>visits_per_department</code> <code>:52-63</code></td><td><code>GROUP BY</code> + <code>count(*)</code>, <code>to_char</code> для месяца</td></tr>
+<tr><td>Q5</td><td>Лекарства с малым остатком</td><td><code>low_stock</code> <code>:65-71</code></td><td>фильтр + <code>ORDER BY</code> (то же даёт min-heap на дашборде)</td></tr>
+<tr><td>Q6</td><td>Загрузка врачей за 30 дней</td><td><code>doctor_workload</code> <code>:74-86</code></td><td><b>LEFT JOIN</b> с условиями в <code>ON</code> + оконная функция <code>rank() over (order by count(...) desc)</code></td></tr>
+</table>
+<pre><span class="n">5 </span>def free_slots(doctor_id, day):
+<span class="n">  </span>    select slot::time as free_time
+<span class="n">  </span>    from doctor d,
+<span class="n">  </span>         generate_series(day + d.work_start, day + d.work_end - interval '30 minutes',
+<span class="n">  </span>                         interval '30 minutes') as slot
+<span class="n">  </span>    where d.doctor_id = %(doctor_id)s
+<span class="n">  </span>      and slot::time not in (select appt_time from appointment
+<span class="n">  </span>                              where doctor_id = ... and appt_date = ... and status &lt;&gt; 'cancelled')</pre>
+<h3>Insert, update, delete (примеры, которые можно показать)</h3>
+<table>
+<tr><th style="width:12%">Операция</th><th style="width:36%">Где</th><th>Заметка</th></tr>
+<tr><td><b>INSERT</b></td><td><code>book_visit</code> <code>queries.py:203-209</code>; <code>register_patient</code> <code>:320-326</code>; <code>add_medicine</code> <code>:354-360</code></td><td><code>returning</code> сразу возвращает созданный id / строку: не нужен второй запрос</td></tr>
+<tr><td><b>UPDATE</b></td><td><code>update_patient</code> <code>:329-337</code> (<code>coalesce(%s, password_hash)</code> не трогает пароль, если не ввели новый); <code>update_stock</code> <code>:342-351</code></td><td>намеренно нет проверки «&lt; 0» в Python: это делает <code>check (stock_qty &gt;= 0)</code> в БД (<code>:343-344</code>)</td></tr>
+<tr><td><b>DELETE</b></td><td><code>delete_room</code> <code>queries_hospital.py:132-133</code></td><td>Приёмы <b>не удаляются</b>: <code>cancel_visit</code> (<code>queries.py:128-137</code>) ставит <code>status = 'cancelled'</code> (мягкое удаление). История остаётся, а слот освобождается благодаря частичному индексу. Комнату с врачом или койками удалить нельзя из-за FK</td></tr>
+<tr><td><b>Агрегаты</b></td><td><code>doctor_patients</code> <code>:283-296</code> (<code>count(*) filter (where ...)</code>, <code>max</code>, <code>min</code>); <code>admin_kpis</code> <code>:368-378</code> (подзапросы)</td><td><code>FILTER</code> позволяет считать разные условия в одном проходе</td></tr>
+</table>
+<h3>JOIN: когда какой (любят спрашивать)</h3>
+<ul>
+<li><b>INNER JOIN</b> оставляет только строки с совпадением с обеих сторон. В Q3 <code>join diagnosis</code> оставляет только завершённые визиты (у них есть диагноз).</li>
+<li><b>LEFT JOIN</b> оставляет все строки левой таблицы, даже без пары справа. В Q3 <code>left join prescription</code> сохраняет визит без лекарств. В Q6 врач без визитов остаётся в списке с нулём.</li>
+<li>В Q6 условия (<code>status = 'completed'</code>, <code>appt_date &gt;= ...</code>) стоят <b>в <code>ON</code></b>, а не в <code>WHERE</code>. Если бы они были в <code>WHERE</code>, врачи без визитов пропали бы (LEFT JOIN превратился бы в INNER).</li>
+<li><code>rank()</code> при равных значениях даёт одинаковое место и пропускает следующее (1, 2, 2, 4); <code>dense_rank()</code> не пропускает (1, 2, 2, 3). Мы используем <code>rank()</code>.</li>
+</ul>
+<p><b>Проблема N+1.</b> Q3 возвращает по строке на каждый рецепт. Вместо отдельного запроса на каждый визит мы делаем один запрос с join и склеиваем строки за один проход (<code>group_visits</code>, <code>queries.py:88-111</code>).</p>
+
+<h2 class="pb">7. Индексы и их эффект (замер на вашей БД)</h2>
+<p><b>Индекс</b> — это отдельная структура (в PostgreSQL по умолчанию B-дерево), которая позволяет найти строку без чтения всей таблицы, как оглавление книги. Цена: место и чуть более медленная запись.</p>
+<h3>Какие индексы есть</h3>
+<table>
+<tr><th style="width:36%">Индекс</th><th style="width:26%">Колонки</th><th>Зачем</th></tr>
+<tr><td><code>uq_doctor_slot</code> (частичный unique)</td><td>appointment (doctor_id, appt_date, appt_time)</td><td>Правило R1 <b>и</b> ускорение Q1/Q2: они ищут по врачу и дате</td></tr>
+<tr><td><code>uq_doctor_room</code> (частичный unique)</td><td>doctor (room_id)</td><td>R8b</td></tr>
+<tr><td><code>uq_bed_occupied</code>, <code>uq_patient_admitted</code> (частичные)</td><td>admission (bed_id), (patient_id) where discharged_at is null</td><td>R14: одна активная госпитализация</td></tr>
+<tr><td><code>ix_emergency_open</code> (частичный)</td><td>emergency_case (severity, arrived_at) where status &lt;&gt; 'closed'</td><td>Очередь скорой по срочности и времени, закрытые не индексируются</td></tr>
+<tr><td><code>ix_unread_patient / _doctor / _staff</code> (частичные)</td><td>notification (…_id) where read_at is null</td><td>Счётчик непрочитанных на каждой странице: индексируются только непрочитанные</td></tr>
+<tr><td><code>ix_audit_at</code></td><td>audit_log (at desc)</td><td>Последние записи журнала</td></tr>
+<tr><td><b>Автоматические</b></td><td>каждый PRIMARY KEY и UNIQUE</td><td>PostgreSQL сам строит индекс под каждый PK и UNIQUE (например <code>patient_email_key</code>, <code>medicine_name_key</code>), всего 38 индексов в базе</td></tr>
+</table>
+<h3>Что измерили (EXPLAIN ANALYZE на вашей локальной БД)</h3>
+<p>Объём данных сейчас небольшой: 412 приёмов, 200 пациентов, 260 диагнозов, 523 рецепта, 40 лекарств.</p>
+<table>
+<tr><th style="width:38%">Запрос</th><th style="width:30%">План</th><th>Время выполнения</th></tr>
+<tr><td>Q2: расписание врача №2 на 2026-12-06 (самый загруженный день)</td><td><b>Index Scan</b> по <code>uq_doctor_slot</code> + Index Scan по <code>patient_pkey</code></td><td><b>0,046 мс</b></td></tr>
+<tr><td>Тот же Q2 с принудительным отключением индексов</td><td>Seq Scan по appointment и patient + Hash Join</td><td>0,128 мс (в <b>2,8 раза медленнее</b>)</td></tr>
+<tr><td>Вход по email в SQL (<code>patient.email = ...</code>)</td><td>Index Scan <code>patient_email_key</code></td><td>0,016 мс (без индекса 0,022 мс)</td></tr>
+<tr><td>Q3: история пациента №1</td><td>Seq Scan по appointment (индекса по <code>patient_id</code> нет), остальное по индексам</td><td>0,132 мс</td></tr>
+<tr><td><code>medicine where name like 'Am%'</code></td><td>Seq Scan (40 строк)</td><td>0,012 мс</td></tr>
+</table>
+<div class="warn box"><b class="t">Как честно говорить про эффект</b>На таких маленьких таблицах всё выполняется за доли миллисекунды, и разница между индексом и полным перебором видна, но она в микросекундах. Индекс на 412 строк не «спасает» запрос, он показывает, <b>как будет вести себя план, когда данных станет в тысячи раз больше</b>: Seq Scan растёт линейно, Index Scan почти не растёт. Главная ценность <code>uq_doctor_slot</code> на самом деле не скорость, а <b>правило R1</b>.</div>
+<div class="tip box"><b class="t">Какой индекс вы бы добавили</b>Q3 (<code>patient_history</code>) и <code>patient_conflict</code> (<code>queries.py:180-200</code>) ищут приёмы по <code>patient_id</code>, а индекса на эту колонку нет: <code>create index ix_appointment_patient on appointment (patient_id);</code>. Это честный ответ на вопрос «что бы вы улучшили».</div>
+<p><b>Как показать на защите:</b> в psql <code>explain analyze select ...;</code>, найти строки <code>Index Scan using uq_doctor_slot</code> и <code>Execution Time</code>. Выключить индексы для сравнения: <code>set enable_indexscan = off; set enable_bitmapscan = off;</code>, потом <code>reset enable_indexscan; reset enable_bitmapscan;</code>.</p>
+
+<h2 class="pb">8. Транзакции и конкурентность</h2>
+<p><b>Транзакция</b> — группа операций, которая выполняется <b>целиком или никак</b> (свойство ACID: Atomicity, Consistency, Isolation, Durability). Если в середине ошибка, БД откатывает всё, что было до этого.</p>
+<h3>8.1. Завершение приёма: <code>complete_visit</code> (<code>queries.py:244-280</code>)</h3>
+<p>Три записи должны быть вместе: <b>диагноз</b> (263-268), <b>все рецепты</b> (270-274) и <b>смена статуса на completed</b> (276-280). Если один рецепт не вставился (например, дубль), не должно остаться ни диагноза, ни статуса. Это и есть атомарность.</p>
+<ul>
+<li><code>db.transaction()</code> (<code>db.py:25-31</code>) держит одно соединение на несколько запросов. Выход из блока <code>with</code> без ошибки делает <code>commit</code>, с исключением делает <code>rollback</code> (так ведёт себя <code>with psycopg.connect()</code>).</li>
+<li><code>select ... for update</code> (<code>:249-254</code>) <b>блокирует строку приёма</b>. Если врач открыл две вкладки и нажал «Complete» дважды, вторая транзакция ждёт первую, потом видит статус <code>completed</code> и получает «This visit is already closed» (<code>:258-259</code>). Это защита от двойного завершения.</li>
+<li>Ошибка <code>UniqueViolation</code> из R3 (второй диагноз на тот же приём) ловится в <code>doctor.py:84-86</code>.</li>
+</ul>
+<h3>8.2. Гонка при записи на приём (race condition), R1</h3>
+<p>Двое одновременно нажали «записаться» на один слот. Оба прошли проверку в Python («слот свободен»), потому что на момент проверки он действительно был свободен. Тогда срабатывает <b>вторая линия защиты</b>:</p>
+<ol>
+<li><b>Первая проверка</b> в коде: слот должен быть в списке Q1 (<code>booking.py:75-79</code>). Она красиво говорит пользователю «слот недоступен», но от гонки не защищает.</li>
+<li><b>Вторая защита в БД</b>: <code>uq_doctor_slot</code>. Первый <code>insert</code> проходит, второй получает <code>UniqueViolation</code> (<code>booking.py:86-92</code>), и пользователь видит «Someone has just booked this slot».</li>
+</ol>
+<div class="say box"><b class="t">Что сказать</b>Гарантировать «ровно один» атомарно может только база данных, поэтому правило стоит в индексе, а проверка в Python — это просто удобство для пользователя. <span class="en">Only the database can guarantee this atomically.</span></div>
+<h3>8.3. Другие места</h3>
+<ul>
+<li><b>Авто-уведомление</b> «заканчивается» (триггер R19, <code>schema.sql:222-242</code>) срабатывает <b>в той же транзакции</b>, что и изменение остатка: либо остаток и уведомления вместе, либо ничего.</li>
+<li><b>Выписка</b> (<code>queries_beds.py:43-55</code>) — один оператор с CTE <code>with done as (update ... returning ...)</code>, условие <code>discharged_at is null</code> не даст выписать дважды.</li>
+<li><b>Каждый одиночный запрос</b> через <code>db.query()</code> (<code>db.py:16-22</code>) идёт в своей короткой транзакции: открыть соединение, выполнить, закоммитить, закрыть.</li>
+<li><b>Журнал аудита</b> пишется <b>отдельным соединением после основной записи</b> (<code>audit.py:7</code>): если запись в журнал не удастся, основное действие уже сохранено. Это осознанный компромисс.</li>
+</ul>
+<h3>Уровень изоляции</h3>
+<p>Код его не меняет, значит действует умолчание PostgreSQL <b>READ COMMITTED</b>: каждая команда видит только уже закоммиченные данные. Для наших сценариев этого хватает, потому что гонки закрыты уникальными индексами и <code>FOR UPDATE</code>.</p>
+
+<h2>9. Безопасность</h2>
+<table>
+<tr><th style="width:21%">Тема</th><th style="width:44%">Что у нас</th><th>Где</th></tr>
+<tr><td><b>Роли и права</b></td><td>6 ролей: patient, doctor, receptionist, admin, nurse, pharmacist. Каждый маршрут начинается с <code>require_role(...)</code>: 401 если не вошёл, 403 если роль не подходит. <b>Id берётся из подписанной сессии, а не из URL</b>, поэтому сменой номера в адресе чужие данные не открыть (R6). Врач открывает только своих пациентов (<code>doctor_has_patient</code>, <code>queries.py:299-306</code>)</td><td><code>access.py:9-25</code>; <code>doctor.py:117-118</code></td></tr>
+<tr><td><b>Пароли</b></td><td>Хранятся только как <b>salted hash</b> (<code>werkzeug.security.generate_password_hash</code>). При входе сравнивается хэш: <code>check_password_hash</code>. Открытый пароль нигде не хранится, в логах не пишется</td><td><code>auth.py:52, 79</code>; колонка <code>password_hash</code> в таблицах</td></tr>
+<tr><td><b>SQL-инъекции</b></td><td>Все значения передаются <b>параметрами</b> (<code>%s</code>, <code>%(name)s</code>), никогда через f-строки. psycopg отправляет значение отдельно от текста запроса, поэтому ввод не может стать SQL-кодом</td><td><code>queries*.py</code>, <code>db.py:19</code></td></tr>
+<tr><td><b>Сессия</b></td><td>Cookie подписана <code>SECRET_KEY</code> (из <code>.env</code>, не в коде). Каждый клик проверяет, что пользователь есть в <code>indexes.users</code>, не деактивирован и роль не сменилась</td><td><code>app.py:14</code>; <code>access.py:19-22</code></td></tr>
+<tr><td><b>Rate limiting</b></td><td>5 неудачных входов в минуту на один email, потом отказ (HTTP 429), даже с правильным паролем, пока окно не кончится. Попытки блокировки пишутся в журнал (<code>sign_in_blocked</code>)</td><td><code>ratelimit.py</code>; <code>auth.py:45-48, 53, 57</code></td></tr>
+<tr><td><b>Ограничения БД как защита</b></td><td>CHECK и FK не дают записать мусор даже в обход сайта</td><td>раздел 4</td></tr>
+<tr><td><b>Журнал аудита</b></td><td>Например вход, выход, неудачный вход, смена остатка. Таблица append-only: триггер запрещает update и delete</td><td><code>audit.py:6-14</code>; <code>schema.sql:261-269</code></td></tr>
+<tr><td><b>Валидация ввода</b></td><td>Имя из двух слов, дата рождения не в будущем, email с «@», пароль ≥ 6 символов, пол M/F</td><td><code>forms.py</code> (<code>validate_patient</code>)</td></tr>
+<tr><td><b>XSS</b></td><td>Jinja2 по умолчанию экранирует вывод в <code>.html</code>-шаблонах</td><td><code>templates/</code></td></tr>
+</table>
+<div class="warn box"><b class="t">Честные ограничения (лучше назвать самим)</b>
+<ul style="margin:2pt 0 0 0">
+<li><b>Нет отдельных ролей и прав внутри PostgreSQL:</b> приложение подключается одним пользователем из <code>DATABASE_URL</code>. Разграничение прав сделано на уровне приложения. В продакшене можно было бы дать приложению пользователя без права <code>DROP</code>/<code>TRUNCATE</code>.</li>
+<li><b>Нет CSRF-токенов</b> на формах (в коде нет защиты от CSRF).</li>
+<li><b>Лимит частоты есть только на <code>/login</code></b> (раздел 11). На <code>/api/*</code>, регистрацию и остальные страницы лимита нет.</li>
+<li><b>Пароль в демо-данных у всех одинаковый</b> (<code>password123</code>, только для демо).</li>
+<li><code>queries_pharmacy.py:26</code> использует f-строку, но подставляет только константу <code>SUPPLY_COLUMNS</code> (названия колонок, не ввод пользователя), поэтому инъекции нет. Если спросят, объясните именно так.</li>
+</ul></div>
+
+<h2 class="pb">10. Подключение, данные, бэкап, тесты</h2>
+<h3>Подключение</h3>
+<p><code>db.py:8-9</code> читает <code>DATABASE_URL</code> из <code>.env</code> (шаблон в <code>.env.example</code>, сам <code>.env</code> в git не попадает). <code>get_conn()</code> (<code>db.py:12-13</code>) открывает соединение через <code>psycopg.connect</code> с <code>row_factory=dict_row</code> (строки приходят как словари). <code>query()</code> (<code>:16-22</code>) выполняет запрос и возвращает строки; <code>transaction()</code> (<code>:25-31</code>) даёт курсор для нескольких запросов. <b>Пула соединений нет</b>: каждый запрос открывает новое соединение. Для учебного объёма нормально, в продакшене нужен <code>psycopg_pool</code>.</p>
+<p>Часовой пояс: <code>scripts/init_db.py:17</code> ставит базе <code>Asia/Tashkent</code>, потому что seed смешивает <code>date.today()</code> Python и <code>current_date</code> SQL.</p>
+<h3>Откуда данные и сколько их</h3>
+<p>Данные генерирует <code>scripts/seed.py</code> (библиотека Faker с фиксированным seed 42, поэтому результат повторяется). Сейчас в вашей БД:</p>
+<table>
+<tr><th>Таблица</th><th>Строк</th><th>Таблица</th><th>Строк</th><th>Таблица</th><th>Строк</th></tr>
+<tr><td>patient</td><td>200</td><td>appointment</td><td>412</td><td>prescription</td><td>523</td></tr>
+<tr><td>doctor</td><td>15</td><td>diagnosis</td><td>260</td><td>medicine</td><td>40</td></tr>
+<tr><td>staff</td><td>7</td><td>department</td><td>6</td><td>room</td><td>25</td></tr>
+<tr><td>bed</td><td>20</td><td>admission</td><td>27</td><td>emergency_case</td><td>13</td></tr>
+<tr><td>supply</td><td>15</td><td>attendance</td><td>43</td><td>notification</td><td>8 (audit_log: 0)</td></tr>
+</table>
+<p>Пересоздать всё с нуля: <code>python scripts/init_db.py</code> (выполняет <code>schema.sql</code> и затем seed). Утром перед защитой это нужно сделать, потому что приёмы в seed привязаны к сегодняшней дате.</p>
+<h3>Бэкап и восстановление</h3>
+<p>Отдельного автоматического бэкапа в проекте <b>нет</b>. Что можно сказать и показать: база полностью воспроизводится из <code>schema.sql</code> + <code>seed.py</code> (это и есть восстановление демо-данных), а для реальных данных используется <code>pg_dump</code>:</p>
+<pre>pg_dump -U postgres -d hospital -F c -f hospital.dump          # бэкап
+pg_restore -U postgres -d hospital_restore hospital.dump        # восстановление в новую БД</pre>
+<h3>Тесты, в том числе с неверным вводом</h3>
+<table>
+<tr><th style="width:34%">Файл</th><th>Что проверяет</th></tr>
+<tr><td><code>sql/tests_sql.sql</code> (214 строк)</td><td>Проверки ограничений прямо в БД. Всё внутри <code>begin</code> ... <code>rollback</code>, поэтому БД остаётся как была. <b>T1</b> дубль слота; <b>T1b</b> после отмены слот свободен; <b>T2</b> несуществующий пациент (FK); <b>T3</b> второй диагноз; <b>T4a/b/c</b> <code>duration_days = 0</code>, дубль лекарства, остаток −5; <b>R2a/b</b> приём до начала и в момент окончания работы врача; плюс R7, R8, R12–R18, R20</td></tr>
+<tr><td><code>tests/test_app.py</code> (860 строк)</td><td>Сквозные тесты через Flask: <b>T5</b> запись → приём → диагноз → рецепт → история (<code>:64</code>); роли и R6 (<code>:42</code>); саморегистрация (<code>:174</code>); двойная запись и один визит в день (<code>:136</code>); скорая (<code>:636</code>); койки (<code>:695</code>); склад (<code>:745</code>); уведомления (<code>:229</code>); аудит (<code>:256</code>)</td></tr>
+</table>
+<pre>psql -U postgres -d hospital -P pager=off -f sql/tests_sql.sql
+python tests/test_app.py</pre>
+<p>Каждый тест, который «должен упасть», печатает ошибку БД. Это и есть ожидаемый результат. Проверка «пустого или неверного ввода»: пустой диагноз, неизвестное лекарство, дубль лекарства, дозировка пустая или дни &lt; 1 (<code>doctor.py:45-63, 77-78</code>), отрицательный остаток (<code>pharmacy.py:46-52</code>), занятый email (<code>auth.py:80-81</code>).</p>
+
+<h2>11. Rate limiting (ограничение частоты запросов)</h2>
+<p><b>Что это.</b> Система не принимает больше N запросов за заданное время от одного источника. Если лимит превышен, запрос отклоняется. У нас это защита от подбора пароля на странице входа.</p>
+<table>
+<tr><th style="width:23%">Пункт хэндаута</th><th>Ответ</th></tr>
+<tr><td><b>Какие запросы ограничены</b></td><td>Неудачные попытки входа: <code>POST /login</code>. Счётчик ведётся <b>по email</b>, который ввели в форме</td></tr>
+<tr><td><b>Метод</b></td><td><b>Fixed window</b> (фиксированное окно): 5 неудач (<code>LIMIT</code>) за 60 секунд (<code>WINDOW</code>). Окно начинается с первой неудачи, по его окончании счётчик начинается заново</td></tr>
+<tr><td><b>Где в коде</b></td><td>Файл <code>src/hms/ratelimit.py</code>: <code>LIMIT</code>, <code>WINDOW</code> (<code>:13-14</code>); хранилище <code>_windows</code> (<code>:17</code>), это <b>наш HashTable</b>: email → <code>[начало окна, число неудач]</code>; <code>seconds_left</code> (<code>:21</code>) говорит, сколько ждать; <code>record_failure</code> (<code>:31</code>); <code>reset</code> (<code>:43</code>); <code>_purge</code> (<code>:48</code>) чистит старые окна, чтобы таблица не росла вечно. Подключено в <code>routes/auth.py</code>: проверка <b>до</b> проверки пароля (<code>:45-48</code>), запись неудачи (<code>:53</code>), сброс при успешном входе (<code>:57</code>)</td></tr>
+<tr><td><b>Что видит пользователь</b></td><td>Страница входа с кодом <b>429</b> и сообщением «Too many failed attempts. Try again in N seconds». Пока окно не закончилось, <b>правильный пароль тоже не пускает</b>. После успешного входа счётчик сбрасывается</td></tr>
+<tr><td><b>Журнал</b></td><td>Каждая блокировка пишется в <code>audit_log</code> с действием <code>sign_in_blocked</code> (<code>auth.py:47</code>), админ видит её в <code>/admin/audit</code></td></tr>
+</table>
+<div class="say box"><b class="t">Что сказать</b>Мы ограничили вход методом fixed window: 5 неудачных попыток в минуту на один email, дальше код 429. Счётчики лежат в нашей хэш-таблице, поэтому проверка стоит O(1). <span class="en">We limit sign-in with a fixed window: 5 failed attempts per minute per email, then HTTP 429.</span></div>
+<h3>Fixed window и token bucket</h3>
+<ul>
+<li><b>Fixed window (наш вариант):</b> простой счётчик за окно. Слабость: на границе окон возможен всплеск, до 10 попыток подряд (5 в конце одной минуты и 5 в начале следующей).</li>
+<li><b>Token bucket:</b> у источника «ведро» на 5 токенов, запрос забирает токен, новые токены прибавляются с постоянной скоростью (например, 1 в 12 секунд), нет токенов — отказ. Всплески сглаживаются, но код сложнее (нужно хранить время последнего пополнения).</li>
+</ul>
+<h3>Тесты и демо</h3>
+<ul>
+<li><code>tests/test_ratelimit.py</code>: окно, сброс, очистка старых записей, без БД. Запуск: <code>python tests/test_ratelimit.py</code>.</li>
+<li><code>tests/test_app.py:823</code> <code>test_login_rate_limit</code>: после 5 неудач вход даёт 429, правильный пароль тоже отклонён, ниже лимита вход работает, успех сбрасывает счётчик.</li>
+<li><b>Демо:</b> на <code>/login</code> введите один и тот же email и неверный пароль 6 раз: на шестой раз появится «Too many failed attempts». Для демо возьмите вымышленный email, чтобы не блокировать настоящий аккаунт.</li>
+</ul>
+<div class="warn box"><b class="t">Честные ограничения</b>
+<ul style="margin:2pt 0 0 0">
+<li><b>Счётчики в памяти одного процесса</b> (как и остальные индексы): после перезапуска сервера они обнуляются, а с несколькими процессами у каждого был бы свой счётчик.</li>
+<li><b>Счёт по email, а не по IP.</b> Плюс: подбор пароля к одному аккаунту с разных адресов тоже упирается в лимит. Минус: злоумышленник может «заблокировать» чужой аккаунт на минуту. По IP мы не считаем: за прокси (Render) <code>request.remote_addr</code> обычно адрес самого прокси, и пришлось бы дополнительно настраивать заголовки.</li>
+<li><b>Только <code>/login</code>.</b> Регистрация и <code>/api/*</code> (подсказки) не ограничены.</li>
+</ul></div>
+
+<h2>12. Вклад команды, вывод, пять навыков</h2>
+<h3>Вклад (заполните сами)</h3>
+<table>
+<tr><th style="width:16%">Участник</th><th>Что спроектировал и построил</th><th style="width:31%">Где посмотреть</th><th style="width:8%">Доля</th></tr>
+<tr><td>_____ (DB)</td><td>ERD, схема, ограничения и триггеры, Q1–Q6, транзакции, тесты SQL, seed, init_db</td><td><code>sql/schema.sql</code>, <code>queries*.py</code>, <code>db.py</code>, <code>sql/tests_sql.sql</code>, <code>scripts/</code></td><td>__%</td></tr>
+<tr><td>_____ (DS)</td><td>HashTable, MinHeap, Trie, <code>indexes.py</code>, поиск и очереди, тесты структур</td><td><code>ds/*.py</code>, <code>indexes.py</code>, <code>routes/api.py</code>, <code>tests/test_ds.py</code></td><td>__%</td></tr>
+</table>
+<p class="small">В отчёте указаны Elbek Kurbanov (260773) и Yerkhan Nurulla (250385). По git (37 коммитов с одного аккаунта) разделение не доказать, поэтому доказательство — это файлы, которые вы можете показать и объяснить. На вопрос по любой части должен ответить каждый из вас.</p>
+<h3>Вывод</h3>
+<ul>
+<li>16 таблиц в 3NF; ключевые правила (R1, R2, R3, R4, R12–R20) закреплены <b>в самой БД</b>, а не только в коде.</li>
+<li>Диагноз, рецепты и статус сохраняются одной транзакцией; гонка двойной записи закрыта уникальным индексом.</li>
+<li>Q1–Q6 и тесты (<code>tests_sql.sql</code>, <code>test_app.py</code>) подтверждают правила.</li>
+<li><b>Ограничения:</b> rate limiting только на <code>/login</code>, нет CSRF-токенов, нет автоматического бэкапа, одна учётная запись БД, нет пула соединений.</li>
+<li><b>Что дальше:</b> индекс на <code>appointment(patient_id)</code>, пул соединений, <code>pg_dump</code> по расписанию, лимит на <code>/api/*</code> и регистрацию.</li>
+</ul>
+<h3>Пять навыков (черновик, поправьте под себя)</h3>
+<ol>
+<li><b>Проектирование схемы</b> и нормализация до 3NF, составные FK и частичные индексы: <code>schema.sql</code>.</li>
+<li><b>SQL посложнее:</b> <code>generate_series</code>, LEFT JOIN с условием в ON, <code>rank()</code>, <code>FILTER</code>: <code>queries.py</code>.</li>
+<li><b>Транзакции и конкурентность:</b> <code>FOR UPDATE</code>, гонка слота и уникальный индекс: <code>complete_visit</code>, <code>booking.py</code>.</li>
+<li><b>Безопасность:</b> хэши паролей, параметризованные запросы, роли, append-only аудит, rate limiting на входе.</li>
+<li><b>Тестирование:</b> SQL-тесты с rollback и сквозной тест T5.</li>
+</ol>
+
+<h2 class="pb">13. Сценарий демо (часть про базу данных)</h2>
+<p>Утром: <code>python scripts/init_db.py</code>, затем <code>python -m hms</code>. Пароль демо-аккаунтов <code>password123</code>. Откройте рядом psql или pgAdmin с базой <code>hospital</code>.</p>
+<ol>
+<li><b>ERD и данные:</b> покажите диаграмму, в psql <code>\dt</code> (16 таблиц) и <code>\d appointment</code> (колонки, CHECK, FK, индекс <code>uq_doctor_slot</code>, триггер).</li>
+<li><b>Запись (R1, Q1):</b> <code>patient1@mail.uz</code> → Book a visit → выберите отделение, врача, день. «Свободные слоты это Q1: <code>generate_series</code> минус занятые». Запишитесь.</li>
+<li><b>Гонка R1 вживую:</b> откройте ту же дату во второй вкладке и выберите тот же слот → «Someone has just booked this slot». Расскажите про две защиты (раздел 8.2).</li>
+<li><b>Транзакция:</b> <code>doctor1@hospital.uz</code> → Start visit → диагноз и рецепт → Complete visit. «Диагноз, рецепты и статус сохраняются одной транзакцией, <code>FOR UPDATE</code> защищает от двойного нажатия» (<code>queries.py:244-280</code>).</li>
+<li><b>Ограничение CHECK:</b> <code>admin@hospital.uz</code> → Medicines → остаток <code>-5</code> → ошибка от БД «stock_qty &gt;= 0».</li>
+<li><b>Q4 и Q6:</b> админский дашборд (визиты по отделениям и рейтинг врачей, одинаковые места).</li>
+<li><b>Тесты:</b> <code>psql ... -f sql/tests_sql.sql</code> (показать вывод ошибок T1–T4, R2) и <code>python tests/test_app.py</code>.</li>
+<li><b>Индекс:</b> в psql <code>explain analyze</code> для Q2, найти <code>Index Scan using uq_doctor_slot</code>.</li>
+<li><b>Rate limiting:</b> на <code>/login</code> шесть раз неверный пароль для вымышленного email, на шестой раз сообщение «Too many failed attempts» (раздел 11).</li>
+</ol>
+
+<h2 class="pb">14. Вопросы и ответы</h2>
+<p class="small">Зелёным (курсив) короткая фраза на английском, если защита идёт по-английски. «Где» — куда открыть.</p>
+
+<div class="qa"><div class="q">1. Почему PostgreSQL, а не SQLite, MySQL или MongoDB?</div><div class="a">Данные реляционные со связями (приём связывает пациента и врача, рецепт связывает диагноз и лекарство), нужны FK, CHECK и транзакции. PostgreSQL даёт частичные уникальные индексы, триггеры на PL/pgSQL, <code>generate_series</code> и оконные функции, и спокойно работает с многими пользователями сразу. SQLite пишет одним писателем за раз, MySQL не имеет частичных индексов, MongoDB не даёт нужной целостности связей.<div class="en">The data is relational and we need foreign keys, check constraints and transactions.</div></div></div>
+<div class="qa"><div class="q">2. Монолит или микросервисы?</div><div class="a">Монолит. Одна клиника, маленькая команда. Микросервисы добавили бы сетевые вызовы и согласованность данных между сервисами. В монолите диагноз, рецепты и статус сохраняются одной транзакцией.</div></div>
+<div class="qa"><div class="q">3. Сколько таблиц? Покажите ERD.</div><div class="a">16. Ядро из proposal: department, doctor, staff, patient, appointment, diagnosis, medicine, prescription. Расширения: room, bed, admission, emergency_case, supply, attendance, notification, audit_log.</div><div class="w">Где: раздел 3; <code>schema.sql</code>.</div></div>
+<div class="qa"><div class="q">4. Какие связи M:N и как они решены?</div><div class="a">Пациент — врач через <code>appointment</code>; диагноз — лекарство через <code>prescription</code>. Связующая таблица хранит и свои атрибуты (дата, время, статус; доза, длительность).</div></div>
+<div class="qa"><div class="q">5. Что такое нормализация? До какой формы дошли?</div><div class="a">Способ хранить каждый факт в одном месте. 3NF: каждая неключевая колонка зависит только от ключа. Пример: в <code>appointment</code> только <code>doctor_id</code>, а название отделения лежит в <code>department</code>. Два осознанных отступления: <code>emergency_case.patient_name</code> и <code>bed.room_type</code> (раздел 5).<div class="en">3NF: every non-key column depends on the key, the whole key and nothing but the key.</div></div></div>
+<div class="qa"><div class="q">6. Чем 2NF отличается от 3NF?</div><div class="a">2NF: нет зависимости от <b>части</b> составного ключа. 3NF: нет зависимости неключевой колонки от <b>другой неключевой</b> колонки (транзитивной). Пример 3NF: <code>appointment → doctor → department → name</code>.</div></div>
+<div class="qa"><div class="q">7. Почему R1 сделан частичным индексом, а не обычным UNIQUE?</div><div class="a">Обычный UNIQUE заблокировал бы слот отменённого приёма навсегда. Частичный индекс <code>where status &lt;&gt; 'cancelled'</code> учитывает только активные приёмы.</div><div class="w">Где: <code>schema.sql:78-80</code>; тест T1b.</div></div>
+<div class="qa"><div class="q">8. Почему R2 это триггер, а не CHECK?</div><div class="a">CHECK видит только свою строку. Рабочие часы лежат в другой таблице (<code>doctor</code>), поэтому нужен триггер, который читает строку врача перед вставкой.</div><div class="w">Где: <code>schema.sql:82-104</code>.</div></div>
+<div class="qa"><div class="q">9. Что если два пациента одновременно жмут «записаться»?</div><div class="a">Оба прошли проверку в Python. Уникальный индекс пропускает первый insert, второй получает <code>UniqueViolation</code>, и мы показываем сообщение. Атомарно гарантировать это может только БД.<div class="en">Only the database can guarantee this atomically.</div></div><div class="w">Где: <code>booking.py:75-92</code>.</div></div>
+<div class="qa"><div class="q">10. Зачем транзакция в <code>complete_visit</code>?</div><div class="a">Диагноз, рецепты и смена статуса должны быть сохранены все или ни один (атомарность). <code>FOR UPDATE</code> блокирует строку приёма, и две вкладки не могут завершить один приём одновременно.</div><div class="w">Где: <code>queries.py:244-280</code>.</div></div>
+<div class="qa"><div class="q">11. Что такое ACID?</div><div class="a">Atomicity (всё или ничего), Consistency (после транзакции ограничения выполнены), Isolation (параллельные транзакции не мешают), Durability (закоммиченное не теряется). У нас умолчание READ COMMITTED.</div></div>
+<div class="qa"><div class="q">12. Что делает <code>FOR UPDATE</code>?</div><div class="a">Блокирует выбранные строки до конца транзакции. Другая транзакция, которая хочет эти строки, ждёт.</div></div>
+<div class="qa"><div class="q">13. Как защищаетесь от SQL-инъекций?</div><div class="a">Все значения идут параметрами (<code>%s</code>), никогда через f-строки. psycopg отправляет их отдельно от текста запроса.<div class="en">All values are passed as parameters, never concatenated into the SQL text.</div></div></div>
+<div class="qa"><div class="q">14. Где в коде есть f-строка с SQL?</div><div class="a"><code>queries_pharmacy.py:26</code>: подставляется только константа <code>SUPPLY_COLUMNS</code> (список колонок), не ввод пользователя, поэтому инъекции нет.</div></div>
+<div class="qa"><div class="q">15. Как хранятся пароли?</div><div class="a">Только salted hash (<code>generate_password_hash</code> из werkzeug). При входе проверяется <code>check_password_hash</code>. Открытый пароль нигде не хранится.</div><div class="w">Где: <code>auth.py:52, 79</code>.</div></div>
+<div class="qa"><div class="q">16. Как устроены роли и права?</div><div class="a">6 ролей. Каждый маршрут начинается с <code>require_role</code>. Id берётся из подписанной сессии, а не из URL, и в SQL стоит <code>where patient_id = %s</code>. В самой PostgreSQL отдельных ролей нет, приложение подключается одним пользователем.</div><div class="w">Где: <code>access.py:9-25</code>.</div></div>
+<div class="qa"><div class="q">17. INNER JOIN и LEFT JOIN: где какой у вас?</div><div class="a">Q3: <code>join diagnosis</code> оставляет только завершённые визиты, <code>left join prescription</code> оставляет визит без лекарств. Q6: <code>left join appointment</code> с условиями в <code>ON</code>, чтобы врач без визитов остался с нулём. Условие в <code>WHERE</code> убрало бы его.</div></div>
+<div class="qa"><div class="q">18. <code>rank()</code> и <code>dense_rank()</code>?</div><div class="a">При равенстве 18, 11, 11, 10: <code>rank</code> даёт 1, 2, 2, 4; <code>dense_rank</code> даёт 1, 2, 2, 3. Мы используем <code>rank</code>.</div><div class="w">Где: <code>queries.py:78</code>.</div></div>
+<div class="qa"><div class="q">19. Как работает Q1 (свободные слоты)?</div><div class="a"><code>generate_series</code> порождает слоты по 30 минут от начала до конца работы врача (минус 30 минут), потом <code>NOT IN (подзапрос)</code> убирает занятые, исключая отменённые.</div><div class="w">Где: <code>queries.py:5-21</code>.</div></div>
+<div class="qa"><div class="q">20. Что такое проблема N+1 и как вы её избежали?</div><div class="a">Один запрос на список и ещё по запросу на каждый элемент. Мы делаем один запрос с join (Q3) и склеиваем строки за один проход O(n) в <code>group_visits</code>.</div><div class="w">Где: <code>queries.py:88-111</code>.</div></div>
+<div class="qa"><div class="q">21. Какие у вас индексы и зачем?</div><div class="a">Явные: <code>uq_doctor_slot</code> (R1 и ускорение Q1/Q2), <code>uq_doctor_room</code>, <code>uq_bed_occupied</code>, <code>uq_patient_admitted</code>, <code>ix_emergency_open</code>, <code>ix_unread_*</code>, <code>ix_audit_at</code>; плюс автоматические под PK и UNIQUE.</div><div class="w">Где: раздел 7.</div></div>
+<div class="qa"><div class="q">22. Какой эффект индекса? Покажите.</div><div class="a">Для Q2 на нашей БД: Index Scan 0,046 мс против 0,128 мс при отключённых индексах (в 2,8 раза). Данных мало, поэтому разница в микросекундах, но Seq Scan растёт линейно с таблицей, а Index Scan почти нет.</div></div>
+<div class="qa"><div class="q">23. Какого индекса не хватает?</div><div class="a"><code>appointment(patient_id)</code>: Q3 и <code>patient_conflict</code> ищут по пациенту, а индекса нет, это Seq Scan.</div></div>
+<div class="qa"><div class="q">24. Что такое частичный индекс и где вы его применили?</div><div class="a">Индекс только по строкам, удовлетворяющим условию. <code>uq_doctor_slot</code> (не отменённые), <code>uq_bed_occupied</code> (не выписанные), <code>ix_emergency_open</code> (не закрытые), <code>ix_unread_*</code> (непрочитанные). Меньше размер и быстрее, плюс позволяет «уникальность среди активных».</div></div>
+<div class="qa"><div class="q">25. Почему у вас приёмы не удаляются?</div><div class="a">Отмена ставит <code>status = 'cancelled'</code> (мягкое удаление). История сохраняется, слот освобождается благодаря частичному индексу.</div><div class="w">Где: <code>queries.py:128-137</code>.</div></div>
+<div class="qa"><div class="q">26. Как гарантируете, что койка только в палате?</div><div class="a">В <code>bed</code> колонка <code>room_type</code> зафиксирована как 'ward' через CHECK, а составной FK ссылается на <code>room(room_id, room_type)</code>. Триггер не нужен.</div><div class="w">Где: <code>schema.sql:136-143</code>.</div></div>
+<div class="qa"><div class="q">27. Почему <code>audit_log</code> без внешних ключей?</div><div class="a">Действующим лицом может быть пациент, врач, сотрудник или никто (неудачный вход), а лог должен пережить удалённые строки. Плюс триггер запрещает update и delete.</div><div class="w">Где: <code>schema.sql:244-269</code>.</div></div>
+<div class="qa"><div class="q">28. Что делает триггер low-stock?</div><div class="a">Когда остаток расходника падает до порога или ниже, он вставляет уведомления всем активным фармацевтам и админам в той же транзакции, что и изменение остатка.</div><div class="w">Где: <code>schema.sql:222-242</code>.</div></div>
+<div class="qa"><div class="q">29. Как подключаетесь к БД? Есть ли пул?</div><div class="a">Через <code>psycopg.connect(DATABASE_URL)</code> из <code>.env</code>. Пула нет: каждый запрос открывает новое соединение. Для учебного объёма нормально, в продакшене нужен <code>psycopg_pool</code>.</div><div class="w">Где: <code>db.py</code>.</div></div>
+<div class="qa"><div class="q">30. Откуда данные и сколько?</div><div class="a">Генерирует <code>scripts/seed.py</code> (Faker, seed 42): 200 пациентов, 15 врачей, 412 приёмов, 40 лекарств и так далее. Пересоздать: <code>python scripts/init_db.py</code>.</div></div>
+<div class="qa"><div class="q">31. Бэкап и восстановление?</div><div class="a">Автоматического бэкапа нет. БД воспроизводится из <code>schema.sql</code> + <code>seed.py</code>; для реальных данных <code>pg_dump</code> и <code>pg_restore</code>.</div></div>
+<div class="qa"><div class="q">32. Как тестировали неверный ввод?</div><div class="a">SQL-тесты (<code>tests_sql.sql</code>) проверяют, что БД отвергает плохие данные (T1–T4, R2…); сквозные тесты <code>test_app.py</code> — формы, роли, дубли. Всё SQL-тестирование идёт в транзакции с rollback.</div></div>
+<div class="qa"><div class="q">33. Как у вас реализован rate limiting?</div><div class="a">Только на входе. Fixed window: 5 неудачных попыток в минуту на один email, дальше HTTP 429, даже с правильным паролем, пока окно не кончится. Счётчики в нашей хэш-таблице (email → начало окна и число неудач), блокировка пишется в <code>audit_log</code>. Ограничения: память одного процесса, нет лимита на <code>/api/*</code> и регистрацию.<div class="en">Fixed window on sign-in: 5 failed attempts per minute per email, then HTTP 429.</div></div><div class="w">Где: <code>ratelimit.py</code>, <code>auth.py:45-57</code>, тест <code>test_app.py:823</code>.</div></div>
+<div class="qa"><div class="q">34. Что бы вы улучшили?</div><div class="a">Индекс на <code>appointment(patient_id)</code>; пул соединений; rate limiting и на <code>/api/*</code>, и на регистрацию (плюс token bucket вместо fixed window); CSRF-токены; отдельный пользователь БД с минимальными правами; бэкап по расписанию.</div></div>
+<div class="qa"><div class="q">35. Покажите, где лежит правило X в БД и в коде.</div><div class="a">Раздел 4: таблица R1–R20 со строками <code>schema.sql</code>; бизнес-правила и их код в <code>docs/DEFENSE.md</code> (раздел «Где что лежит»).</div></div>
+
+</body></html>

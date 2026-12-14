@@ -35,13 +35,15 @@ src/hms/
   queries.py        all SQL used by the app (Q1-Q6 and the rest)
   indexes.py        in-memory hash tables and tries
   access.py         require_role(): role check and R6
+  ratelimit.py      sign-in rate limit: fixed window, 5 failures per minute per email
   ds/               HashTable, MinHeap, Trie
   routes/           auth, patient, booking, doctor, reception, admin, api
   templates/        Jinja2 pages
   static/           style.css, app.js (confirm dialog), visit.js, search.js
 tests/
   test_ds.py        unit tests of the three data structures
-  test_app.py       end-to-end test T5 and role checks
+  test_ratelimit.py unit tests of the sign-in rate limit
+  test_app.py       end-to-end test T5, role checks and the sign-in limit
 docs/
   HMS_Presentation.pdf          18 slides for the 15-minute defense
   HMS_Project_Report.pdf        5-page project report, requirements coverage
@@ -102,6 +104,7 @@ belong to a single long-lived process. `TZ` and `PGTZ` keep "today" in Tashkent 
 
 ```powershell
 python tests/test_ds.py
+python tests/test_ratelimit.py
 python tests/test_app.py
 psql -U postgres -d hospital -P pager=off -f sql/tests_sql.sql
 ```
