@@ -2,6 +2,7 @@
 {% block title %}Supplies{% endblock %}
 
 {% block content %}
+{% import "_icons.html" as ui %}
 {% set is_pharmacist = session['role'] == 'pharmacist' %}
 <div class="page-head">
   <div>
@@ -13,19 +14,20 @@
   {% endif %}
 </div>
 
-<form class="search-bar" method="get">
-  <label class="toggle"><input type="checkbox" name="low" value="1" {{ 'checked' if only_low }}
-         onchange="this.form.submit()"><span>Low stock only</span></label>
-  {% if only_low %}<a class="btn btn-outline" href="{{ url_for('pharmacy.supplies') }}">Clear</a>{% endif %}
-</form>
-
-<div class="card table-card">
-  <table>
+<div class="card list-card">
+  <form class="toolbar" method="get">
+    <div class="search-field">{{ ui.icon('search', 16) }}<input class="input" type="search" placeholder="Search supplies" aria-label="Search supplies" data-filter="#supply-table"></div>
+    <label class="toggle"><input type="checkbox" name="low" value="1" {{ 'checked' if only_low }}
+           onchange="this.form.submit()"><span>Low stock only</span></label>
+    {% if only_low %}<a class="btn btn-outline btn-small" href="{{ url_for('pharmacy.supplies') }}">Clear</a>{% endif %}
+  </form>
+  <div class="table-scroll">
+  <table id="supply-table">
     <thead><tr><th>Name</th><th>In stock</th><th>Reorder level</th>{% if is_pharmacist %}<th class="right">Receive or use</th>{% endif %}</tr></thead>
     <tbody>
       {% for s in supplies %}
       <tr>
-        <td>{{ s.name }}</td>
+        <td class="cell-name">{{ s.name }}</td>
         <td>
           <strong class="{{ 'text-red' if s.is_low }}">{{ s.stock_qty }}</strong> <span class="muted small">{{ s.unit }}</span>
           {% if s.stock_qty == 0 %}<span class="pill pill-red">Out of stock</span>
@@ -57,6 +59,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 <p class="muted small">The most urgent items come first. When a supply drops to its reorder level the database
   trigger notifies every pharmacist and admin. Using more than the stock is rejected by <code>stock_qty &gt;= 0</code>.</p>

@@ -4,6 +4,7 @@
 {% macro sev(level) %}<span class="pill {{ severity[level][1] }}">{{ level }} · {{ severity[level][0] }}</span>{% endmacro %}
 
 {% block content %}
+{% import "_icons.html" as ui %}
 <div class="page-head">
   <div>
     <h1>Emergency</h1>
@@ -39,15 +40,17 @@
 {% endif %}
 
 {% if waiting %}
-<p class="section-title">Queue</p>
-<div class="card table-card">
-  <table>
+<div class="card list-card">
+  <div class="toolbar"><h2>Queue</h2><span class="pill pill-orange">{{ waiting | length }} waiting</span><span class="spacer"></span>
+    <div class="search-field">{{ ui.icon('search', 16) }}<input class="input" type="search" placeholder="Filter queue" aria-label="Filter queue" data-filter="#queue-table"></div></div>
+  <div class="table-scroll">
+  <table id="queue-table">
     <thead><tr><th>Severity</th><th>Patient</th><th>Complaint</th><th>Arrived</th>{% if session['role'] == 'nurse' %}<th></th>{% endif %}</tr></thead>
     <tbody>
       {% for c in waiting %}
       <tr>
         <td>{{ sev(c.severity) }}</td>
-        <td>{{ c.patient_name }}</td>
+        <td class="cell-name">{{ c.patient_name }}</td>
         <td class="muted">{{ c.complaint }}</td>
         <td>{{ c.arrived_at.strftime('%H:%M') }}</td>
         {% if session['role'] == 'nurse' %}
@@ -65,19 +68,22 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% endif %}
 
 {% if in_treatment %}
-<p class="section-title">In treatment</p>
-<div class="card table-card">
-  <table>
+<div class="card list-card">
+  <div class="toolbar"><h2>In treatment</h2><span class="pill pill-blue">{{ in_treatment | length }} active</span><span class="spacer"></span>
+    <div class="search-field">{{ ui.icon('search', 16) }}<input class="input" type="search" placeholder="Filter cases" aria-label="Filter cases" data-filter="#treat-table"></div></div>
+  <div class="table-scroll">
+  <table id="treat-table">
     <thead><tr><th>Severity</th><th>Patient</th><th>Complaint</th><th>Doctor</th><th></th></tr></thead>
     <tbody>
       {% for c in in_treatment %}
       <tr>
         <td>{{ sev(c.severity) }}</td>
-        <td>{{ c.patient_name }}</td>
+        <td class="cell-name">{{ c.patient_name }}</td>
         <td class="muted">{{ c.complaint }}</td>
         <td>{{ c.doctor }}</td>
         <td class="right">
@@ -95,6 +101,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% endif %}
 

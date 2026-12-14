@@ -2,6 +2,7 @@
 {% block title %}Audit log{% endblock %}
 
 {% block content %}
+{% import "_icons.html" as ui %}
 <div class="page-head">
   <div>
     <h1>Audit log</h1>
@@ -9,16 +10,18 @@
   </div>
 </div>
 
-<form class="search-bar" method="get">
-  <select class="input" name="action" onchange="this.form.submit()">
-    <option value="">All actions</option>
-    {% for a in actions %}<option value="{{ a }}" {{ 'selected' if a == action }}>{{ a }}</option>{% endfor %}
-  </select>
-  {% if action %}<a class="btn btn-outline" href="{{ url_for('admin.audit') }}">Clear</a>{% endif %}
-</form>
-
-<div class="card table-card">
-  <table>
+<div class="card list-card">
+  <form class="toolbar" method="get">
+    <div class="search-field">{{ ui.icon('search', 16) }}<input class="input" type="search" placeholder="Search the log" aria-label="Search the log" data-filter="#audit-table"></div>
+    <span class="spacer"></span>
+    <select class="input" name="action" onchange="this.form.submit()" aria-label="Filter by action">
+      <option value="">All actions</option>
+      {% for a in actions %}<option value="{{ a }}" {{ 'selected' if a == action }}>{{ a }}</option>{% endfor %}
+    </select>
+    {% if action %}<a class="btn btn-outline btn-small" href="{{ url_for('admin.audit') }}">Clear</a>{% endif %}
+  </form>
+  <div class="table-scroll">
+  <table id="audit-table">
     <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Entity</th><th>Details</th></tr></thead>
     <tbody>
       {% for r in rows %}
@@ -28,7 +31,7 @@
           {% if r.actor_role %}{{ r.actor_name }} <span class="pill">{{ r.actor_role | capitalize }}</span>
           {% else %}<span class="muted">anonymous</span>{% endif %}
         </td>
-        <td>{{ r.action }}</td>
+        <td><span class="pill pill-blue">{{ r.action }}</span></td>
         <td class="muted">{% if r.entity %}{{ r.entity }}#{{ r.entity_id }}{% endif %}</td>
         <td class="muted">{{ r.details or '' }}</td>
       </tr>
@@ -37,5 +40,6 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% endblock %}

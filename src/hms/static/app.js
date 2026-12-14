@@ -53,3 +53,16 @@ window.addEventListener("pageshow", () => {
     form.querySelectorAll("button").forEach((button) => { button.disabled = false; });
   });
 });
+
+document.querySelectorAll("input[data-filter]").forEach((input) => {
+  const table = document.querySelector(input.dataset.filter);
+  if (!table) return;
+  input.addEventListener("keydown", (event) => { if (event.key === "Enter") event.preventDefault(); });
+  input.addEventListener("input", () => {
+    const needle = input.value.trim().toLowerCase();
+    for (const row of table.tBodies[0].rows) {
+      if (row.querySelector("td.empty")) continue;
+      row.hidden = needle !== "" && !row.textContent.toLowerCase().includes(needle);
+    }
+  });
+});

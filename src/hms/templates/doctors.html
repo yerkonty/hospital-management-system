@@ -2,6 +2,7 @@
 {% block title %}Doctors{% endblock %}
 
 {% block content %}
+{% import "_icons.html" as ui %}
 <div class="page-head">
   <div>
     <h1>Doctors</h1>
@@ -10,13 +11,17 @@
   <a class="btn" href="{{ url_for('hospital.new_doctor') }}">+ Add doctor</a>
 </div>
 
-<div class="card table-card">
-  <table>
+<div class="card list-card">
+  <div class="toolbar">
+    <div class="search-field">{{ ui.icon('search', 16) }}<input class="input" type="search" placeholder="Search doctors" aria-label="Search doctors" data-filter="#doctor-table"></div>
+  </div>
+  <div class="table-scroll">
+  <table id="doctor-table">
     <thead><tr><th>Name</th><th>Specialization</th><th>Department</th><th>Room</th><th>Hours</th><th>Visits today</th><th></th></tr></thead>
     <tbody>
       {% for d in doctors %}
       <tr>
-        <td>{{ d.full_name }}<div class="muted small">{{ d.email }}</div></td>
+        <td><div class="cell-name">{{ d.full_name }}</div><div class="cell-sub">{{ d.email }}</div></td>
         <td class="muted">{{ d.specialization }}</td>
         <td>{{ d.department }}</td>
         <td>{% if d.room_no %}{{ d.room_no }}{% else %}<span class="muted">none</span>{% endif %}</td>
@@ -32,5 +37,6 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% endblock %}

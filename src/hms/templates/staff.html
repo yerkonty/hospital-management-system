@@ -2,29 +2,32 @@
 {% block title %}Staff{% endblock %}
 
 {% block content %}
+{% import "_icons.html" as ui %}
 <div class="page-head">
   <div>
     <h1>Staff</h1>
     <p class="subtitle">{{ staff | length }} staff members · attendance for {{ day.strftime('%d.%m.%Y') }}</p>
   </div>
-  <div>
+  <div class="head-actions">
     <a class="btn btn-outline" href="{{ url_for('staff.my_attendance') }}">My attendance</a>
     <button class="btn" type="button" onclick="document.getElementById('add-dialog').showModal()">+ Add staff</button>
   </div>
 </div>
 
-<form class="search-bar" method="get">
-  <input class="input input-small" type="date" name="day" value="{{ day.isoformat() }}" onchange="this.form.submit()">
-  {% if day != today %}<a class="btn btn-outline" href="{{ url_for('staff.index') }}">Today</a>{% endif %}
-</form>
-
-<div class="card table-card">
-  <table>
+<div class="card list-card">
+  <form class="toolbar" method="get">
+    <div class="search-field">{{ ui.icon('search', 16) }}<input class="input" type="search" placeholder="Search staff" aria-label="Search staff" data-filter="#staff-table"></div>
+    <span class="spacer"></span>
+    <input class="input input-small" type="date" name="day" value="{{ day.isoformat() }}" onchange="this.form.submit()" aria-label="Attendance day">
+    {% if day != today %}<a class="btn btn-outline btn-small" href="{{ url_for('staff.index') }}">Today</a>{% endif %}
+  </form>
+  <div class="table-scroll">
+  <table id="staff-table">
     <thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Hired</th><th>Check in</th><th>Check out</th><th>Status</th><th></th></tr></thead>
     <tbody>
       {% for s in staff %}
       <tr>
-        <td>{{ s.full_name }}<div class="muted small">{{ s.email }}</div></td>
+        <td><div class="cell-name">{{ s.full_name }}</div><div class="cell-sub">{{ s.email }}</div></td>
         <td>
           {% if s.staff_id == session['user_id'] %}
           <span class="pill">{{ s.role | capitalize }}</span>
@@ -50,7 +53,7 @@
                 data-confirm-ok="Yes, deactivate"
                 data-confirm-cancel="No, keep active">
             <input type="hidden" name="active" value="0">
-            <button class="link-btn" type="submit">Deactivate</button>
+            <button class="btn btn-outline btn-small" type="submit">Deactivate</button>
           </form>
           {% else %}
           <form method="post" action="{{ url_for('staff.set_active', staff_id=s.staff_id) }}">
@@ -66,6 +69,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 
 <dialog id="add-dialog" class="modal">

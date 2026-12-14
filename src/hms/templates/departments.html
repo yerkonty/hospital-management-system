@@ -2,6 +2,7 @@
 {% block title %}Departments{% endblock %}
 
 {% block content %}
+{% import "_icons.html" as ui %}
 <div class="page-head">
   <div>
     <h1>Departments</h1>
@@ -10,13 +11,17 @@
   <button class="btn" type="button" onclick="document.getElementById('add-dialog').showModal()">+ Add department</button>
 </div>
 
-<div class="card table-card">
-  <table>
+<div class="card list-card">
+  <div class="toolbar">
+    <div class="search-field">{{ ui.icon('search', 16) }}<input class="input" type="search" placeholder="Search departments" aria-label="Search departments" data-filter="#dept-table"></div>
+  </div>
+  <div class="table-scroll">
+  <table id="dept-table">
     <thead><tr><th>Name</th><th>Floor</th><th>Phone</th><th>Doctors</th><th>Rooms</th><th>Wards</th><th></th></tr></thead>
     <tbody>
       {% for d in departments %}
       <tr>
-        <td>{{ d.name }}</td>
+        <td class="cell-name">{{ d.name }}</td>
         <td class="muted">{{ d.floor if d.floor is not none else '—' }}</td>
         <td class="muted">{{ d.phone or '—' }}</td>
         <td>{{ d.doctors }}</td>
@@ -29,6 +34,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 
 <dialog id="add-dialog" class="modal">
