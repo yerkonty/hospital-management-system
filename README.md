@@ -1,6 +1,9 @@
 # Hospital Management System
 
 Final project for **Database Systems** and **Data Structures** (CAU Tashkent).
+
+**Live demo:** https://hms-fd59.onrender.com (free hosting: the first visit after a quiet spell takes about 50 seconds to wake up).
+
 A web app for a small clinic. Patients create an account or are registered by reception,
 then book visits; doctors keep a daily queue and write
 diagnoses and prescriptions, reception registers patients, and the admin watches statistics
