@@ -5,6 +5,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, s
 
 from hms import indexes
 from hms.access import require_role
+from hms.notifications import notify
 from hms.ds.hash_table import HashTable
 from hms.queries import (book_visit, day_slots, departments, doctors_in_department, free_slots,
                          patient_conflict, patient_day_visits)
@@ -85,10 +86,21 @@ def book():
         # second guard: the unique index uq_doctor_slot (R1) catches two requests
         # that passed the first check at the same moment.
         try:
-            book_visit(patient_id, doctor_id, day, slot, reason)
+            appointment_id = book_visit(patient_id, doctor_id, day, slot, reason)
         except psycopg.errors.UniqueViolation:
             flash("Someone has just booked this slot. Please choose another one")
             return redirect(back)
+
+        when = f"{day:%d.%m} {slot}"
+        name = patient["full_name"] if patient else session["name"]
+        notify("doctor", doctor_id, "booked", f"{name} booked {when}",
+               url_for("doctor.visit", appointment_id=appointment_id))
+        if patient:
+            doctor = [d for d in doctors_in_department(department_id)
+                      if d["doctor_id"] == doctor_id]
+            with_doctor = f" with {doctor[0]['full_name']}" if doctor else ""
+            notify("patient", patient_id, "booked", f"Reception booked you{with_doctor} on {when}",
+                   url_for("patient.home"))
 
         flash("Visit booked", "success")
         if patient:

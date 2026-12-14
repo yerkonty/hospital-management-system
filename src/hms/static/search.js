@@ -48,11 +48,15 @@ if (patientSearch) {
       const tr = document.createElement("tr");
       const action = document.createElement("td");
       action.className = "right";
+      const edit = document.createElement("a");
+      edit.className = "btn btn-outline btn-small";
+      edit.href = `/reception/patients/${p.id}/edit`;
+      edit.textContent = "Edit";
       const link = document.createElement("a");
       link.className = "btn btn-outline btn-small";
       link.href = "/book?patient_id=" + p.id;
       link.textContent = "Book visit";
-      action.append(link);
+      action.append(edit, " ", link);
       tr.append(nameCell(p.name, words), cell(formatDate(p.birth_date)),
                 cell(p.phone, "muted"), cell(p.email || "—", "muted"), action);
       rows.append(tr);

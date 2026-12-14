@@ -83,6 +83,18 @@ def test_trie():
         trie.insert(f"test{i}", i)
     assert len(trie.starts_with("test", limit=5)) == 5
 
+    first, second = {"id": 1}, {"id": 2}
+    trie2 = Trie()
+    trie2.insert("aliev", first)
+    trie2.insert("aliev", second)
+    assert trie2.remove("aliev", {"id": 1}) is False, "remove matches by identity, not equality"
+    assert trie2.remove("aliev", second) is True
+    assert trie2.starts_with("ali") == [first], "other values under the same word stay"
+    assert second not in trie2.starts_with("aliev")
+    assert len(trie2) == 1
+    assert trie2.remove("aliev", second) is False
+    assert trie2.remove("zzz", first) is False
+
     print("Trie: all tests passed")  
 
 if __name__ == "__main__":

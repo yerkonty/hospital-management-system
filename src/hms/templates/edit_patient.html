@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+
+{% macro field(name, label, type='text', extra='') %}
+<div class="field">
+  <label for="{{ name }}">{{ label }}</label>
+  <input class="input {{ 'input-error' if errors[name] }}" id="{{ name }}" name="{{ name }}" type="{{ type }}"
+         value="{{ form[name] if type != 'password' }}" {{ extra | safe }}>
+  {% if errors[name] %}<div class="field-error">{{ errors[name] }}</div>{% endif %}
+</div>
+{% endmacro %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<p class="subtitle">Changes apply at once. Leave the password blank to keep the current one.</p>
+
+<form class="card form-card" method="post" novalidate>
+  <div class="grid grid-2-equal">
+    {{ field('full_name', 'Full name', extra='maxlength="100" placeholder="First and last name"') }}
+    {{ field('birth_date', 'Date of birth', 'date', 'max="' ~ today ~ '"') }}
+
+    <div class="field">
+      <label>Gender</label>
+      <div class="segmented">
+        <label><input type="radio" name="gender" value="M" {{ 'checked' if form.gender == 'M' }}><span>Male</span></label>
+        <label><input type="radio" name="gender" value="F" {{ 'checked' if form.gender == 'F' }}><span>Female</span></label>
+      </div>
+      {% if errors.gender %}<div class="field-error">{{ errors.gender }}</div>{% endif %}
+    </div>
+    {{ field('phone', 'Phone', 'tel', 'maxlength="20" placeholder="+99890 123 45 67"') }}
+
+    {{ field('email', 'Email', 'email', 'maxlength="100" placeholder="name@mail.uz"') }}
+    {{ field('password', 'New password (leave blank to keep)', 'password', 'minlength="6" autocomplete="new-password"') }}
+  </div>
+
+  <div class="form-actions">
+    <a class="btn btn-outline" href="{{ cancel_url }}">Cancel</a>
+    <button class="btn" type="submit">Save changes</button>
+  </div>
+</form>
+{% endblock %}

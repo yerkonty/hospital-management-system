@@ -1,12 +1,13 @@
 from datetime import date, timedelta
 
 import psycopg
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, session, url_for
 
 from hms import indexes
 from hms.access import require_role
 from hms.ds.hash_table import HashTable
 from hms.ds.min_heap import MinHeap
+from hms.notifications import notify
 from hms.queries import (VisitError, complete_visit, doctor_has_patient, doctor_patients,
                          doctor_schedule, group_visits, patient_history, visit_details,
                          visit_prescriptions)
@@ -81,6 +82,9 @@ def visit(appointment_id):
         except psycopg.errors.UniqueViolation:
             flash("This visit already has a diagnosis")
             return redirect(url_for("doctor.visit", appointment_id=appointment_id))
+        notify("patient", details["patient_id"], "completed",
+               f"{session['name']} completed your visit on {details['appt_date']:%d.%m}",
+               url_for("patient.history"))
         flash("Visit completed", "success")
         return redirect(url_for("doctor.home", day=details["appt_date"].isoformat()))
 

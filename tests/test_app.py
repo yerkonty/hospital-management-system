@@ -46,6 +46,7 @@ def test_roles_and_r6():
     patient = sign_in("patient1@mail.uz")
     assert patient.get("/doctor/").status_code == 403
     assert patient.get("/admin/").status_code == 403
+    assert patient.get("/reception/patients/1/edit").status_code == 403
     assert patient.get("/api/medicines?q=a").status_code == 403
 
     other = query("select appointment_id from appointment "
@@ -66,6 +67,7 @@ def test_t5_full_visit():
         print("T5: skipped, no free slot left today (run it during working hours)")
         return
 
+    start = query("select now() as t")[0]["t"]
     patient_id = 1
     patient = sign_in("patient1@mail.uz")
     today = date.today().isoformat()
@@ -100,6 +102,8 @@ def test_t5_full_visit():
             "days": ["5"],
         })
         assert response.status_code == 302, "completing the visit failed"
+        assert query("select count(*) as n from notification where patient_id = 1 and kind = 'completed' "
+                     "and created_at >= %s", (start,))[0]["n"] == 1, "completing must notify the patient"
 
         saved = query("""
             select a.status, dg.diagnosis_text, m.name, pr.dosage, pr.duration_days
@@ -125,6 +129,8 @@ def test_t5_full_visit():
         print("T5 (book -> complete -> diagnosis -> prescription -> history): all tests passed")
     finally:
         delete_visit(appointment_id)
+        query("delete from notification where created_at >= %s and kind in ('booked', 'cancelled', 'completed') "
+              "and (patient_id = 1 or doctor_id = %s)", (start, doctor_row["doctor_id"]))
 
 
 def test_slot_grid_and_one_visit_per_day():
@@ -268,6 +274,117 @@ def test_audit_sign_in():
     print("Audit log (sign-in, filter, append-only): all tests passed")
 
 
+def restore_patient(patient_id, original):
+    from hms import indexes
+
+    current = indexes.patients.get(patient_id)
+    row = query("update patient set full_name = %s, phone = %s, email = %s where patient_id = %s "
+                "returning patient_id, full_name, birth_date, gender, phone, email, password_hash",
+                (original["full_name"], original["phone"], original["email"], patient_id))[0]
+    indexes.update_patient(current, row)
+
+
+def profile_form(row, **changes):
+    form = {"full_name": row["full_name"], "birth_date": row["birth_date"].isoformat(),
+            "gender": row["gender"], "phone": row["phone"], "email": row["email"], "password": ""}
+    return {**form, **changes}
+
+
+def test_patient_edits_profile():
+    from hms import indexes
+
+    original = dict(indexes.patients.get(1))
+    old_first, last = original["full_name"].split()[0], original["full_name"].split()[-1]
+    new_first = "Zqxeditname"
+    client = sign_in("patient1@mail.uz")
+    try:
+        assert client.get("/patient/profile").status_code == 200
+        response = client.post("/patient/profile", follow_redirects=True,
+                               data=profile_form(original, full_name=f"{new_first} {last}", phone="+998900000001"))
+        assert "Your details are saved" in response.get_data(as_text=True)
+        saved = query("select full_name, phone from patient where patient_id = 1")[0]
+        assert saved["phone"] == "+998900000001" and saved["full_name"] == f"{new_first} {last}"
+        assert [r["patient_id"] for r in indexes.search_patients(new_first)] == [1], "new name must be found"
+        assert 1 not in [r["patient_id"] for r in indexes.search_patients(old_first)], "old name must be gone"
+        assert new_first in client.get("/patient/").get_data(as_text=True), "session name must follow the edit"
+        assert query("select count(*) as n from audit_log where action = 'patient_updated' "
+                     "and entity_id = 1")[0]["n"] >= 1
+
+        refused = client.post("/patient/profile", data=profile_form(original, email="patient2@mail.uz"))
+        assert "already registered" in refused.get_data(as_text=True)
+        print("Patient edits own profile: all tests passed")
+    finally:
+        restore_patient(1, original)
+
+
+def test_reception_edit_email_rules():
+    from hms import indexes
+
+    original = dict(indexes.patients.get(2))
+    other_email = indexes.patients.get(3)["email"]
+    new_email = "patient2.renamed.test@mail.uz"
+    reception = sign_in("reception1@hospital.uz")
+    try:
+        assert sign_in("patient1@mail.uz").get("/reception/patients/1/edit").status_code == 403
+        assert reception.get("/reception/patients/2/edit").status_code == 200
+
+        page = reception.post("/reception/patients/2/edit",
+                              data=profile_form(original, email=other_email)).get_data(as_text=True)
+        assert "already registered" in page
+        assert query("select email from patient where patient_id = 2")[0]["email"] == original["email"]
+
+        reception.post("/reception/patients/2/edit", data=profile_form(original, email=new_email))
+        bad = app.test_client().post("/login", data={"email": original["email"], "password": "password123"})
+        assert bad.status_code == 200, "the old email must not sign in any more"
+        good = app.test_client().post("/login", data={"email": new_email, "password": "password123"})
+        assert good.status_code == 302, "the new email must sign in with the unchanged password"
+        assert query("select count(*) as n from notification where patient_id = 2 and kind = 'account' "
+                     "and read_at is null")[0]["n"] >= 1
+        print("Reception edits a patient, email rules: all tests passed")
+    finally:
+        restore_patient(2, original)
+        query("delete from notification where patient_id = 2 and kind = 'account'")
+
+
+def test_booking_notifies_doctor():
+    from datetime import timedelta
+
+    start = query("select now() as t")[0]["t"]
+    day = (date.today() + timedelta(days=25)).isoformat()
+    doctor = query("select department_id, email from doctor where doctor_id = 2")[0]
+    patient = sign_in("patient1@mail.uz")
+    patient_name = query("select full_name from patient where patient_id = 1")[0]["full_name"]
+    url = f"/book?department_id={doctor['department_id']}&doctor_id=2&day={day}"
+    free = re.findall(r'value="([0-9:]+)" required >', patient.get(url).get_data(as_text=True))
+    form = {"department_id": doctor["department_id"], "doctor_id": 2, "day": day, "reason": "notify test"}
+    try:
+        patient.post("/book", data={**form, "slot": free[0]})
+        created = query("select appointment_id from appointment where patient_id = 1 and doctor_id = 2 "
+                        "and appt_date = %s and status = 'booked'", (day,))
+        assert len(created) == 1
+        doctor_client = sign_in(doctor["email"])
+        assert patient_name in doctor_client.get("/notifications/").get_data(as_text=True)
+        assert "nav-badge" in doctor_client.get("/doctor/").get_data(as_text=True)
+        assert query("select count(*) as n from notification where doctor_id = 2 and kind = 'booked' "
+                     "and created_at >= %s", (start,))[0]["n"] == 1
+
+        patient.post(f"/patient/appointments/{created[0]['appointment_id']}/cancel")
+        assert query("select count(*) as n from notification where doctor_id = 2 and kind = 'cancelled' "
+                     "and created_at >= %s", (start,))[0]["n"] == 1, "cancel must notify the doctor"
+
+        reception = sign_in("reception1@hospital.uz")
+        reception.post("/book", data={**form, "slot": free[1], "patient_id": 1})
+        assert query("select count(*) as n from notification where patient_id = 1 and kind = 'booked' "
+                     "and created_at >= %s", (start,))[0]["n"] == 1, "reception booking must notify the patient"
+        print("Booking and cancelling notify the right users: all tests passed")
+    finally:
+        for row in query("select appointment_id from appointment where patient_id = 1 and doctor_id = 2 "
+                         "and appt_date = %s", (day,)):
+            delete_visit(row["appointment_id"])
+        query("delete from notification where created_at >= %s and kind in ('booked', 'cancelled', 'completed') "
+              "and (patient_id = 1 or doctor_id = 2)", (start,))
+
+
 if __name__ == "__main__":
     test_roles_and_r6()
     test_t5_full_visit()
@@ -278,3 +395,6 @@ if __name__ == "__main__":
     test_notifications_are_private()
     test_badge_counts_unread()
     test_audit_sign_in()
+    test_patient_edits_profile()
+    test_reception_edit_email_rules()
+    test_booking_notifies_doctor()

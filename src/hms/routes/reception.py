@@ -1,12 +1,14 @@
 from datetime import date
 
 import psycopg
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from werkzeug.security import generate_password_hash
 
 from hms import indexes
 from hms.access import require_role
-from hms.forms import PATIENT_FIELDS, read_patient_form, validate_patient
+from hms.audit import audit
+from hms.forms import PATIENT_FIELDS, read_patient_form, save_patient_edit, validate_patient
+from hms.notifications import notify
 from hms.queries import recent_patients, register_patient
 
 bp = Blueprint("reception", __name__, url_prefix="/reception")
@@ -42,3 +44,27 @@ def new_patient():
                 return redirect(url_for("reception.home", q=row["full_name"]))
 
     return render_template("new_patient.html", form=form, errors=errors, today=date.today().isoformat())
+
+
+@bp.route("/patients/<int:patient_id>/edit", methods=["GET", "POST"])
+def edit_patient(patient_id):
+    require_role("receptionist")
+    current = indexes.patients.get(patient_id)
+    if current is None:
+        abort(404)
+    form = {**current, "birth_date": current["birth_date"].isoformat(), "password": ""}
+    errors = {}
+
+    if request.method == "POST":
+        form = read_patient_form(request.form)
+        row, errors = save_patient_edit(patient_id, form)
+        if row:
+            audit("patient_updated", "patient", patient_id)
+            notify("patient", patient_id, "account", "Reception updated your personal details",
+                   url_for("patient.profile"))
+            flash(f"{row['full_name']} is updated", "success")
+            return redirect(url_for("reception.home", q=row["full_name"]))
+
+    return render_template("edit_patient.html", form=form, errors=errors,
+                           today=date.today().isoformat(), title="Edit patient",
+                           cancel_url=url_for("reception.home"))

@@ -30,7 +30,10 @@
         <td>{{ p.birth_date.strftime('%d.%m.%Y') }}</td>
         <td class="muted">{{ p.phone }}</td>
         <td class="muted">{{ p.email or '—' }}</td>
-        <td class="right"><a class="btn btn-outline btn-small" href="{{ url_for('booking.book', patient_id=p.patient_id) }}">Book visit</a></td>
+        <td class="right">
+          <a class="btn btn-outline btn-small" href="{{ url_for('reception.edit_patient', patient_id=p.patient_id) }}">Edit</a>
+          <a class="btn btn-outline btn-small" href="{{ url_for('booking.book', patient_id=p.patient_id) }}">Book visit</a>
+        </td>
       </tr>
       {% else %}
       <tr><td colspan="5" class="empty">No patients found</td></tr>

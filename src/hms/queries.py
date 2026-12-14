@@ -132,9 +132,9 @@ def cancel_visit(appointment_id, patient_id):
         where appointment_id = %s
           and patient_id = %s
           and status = 'booked'
-        returning appointment_id
+        returning appointment_id, doctor_id, appt_date, appt_time
     """, (appointment_id, patient_id))
-    return len(rows) == 1
+    return rows[0] if rows else None
 
 def departments():
     return query("select department_id, name from department order by name")
@@ -324,6 +324,17 @@ def register_patient(staff_id, full_name, birth_date, gender, phone, email, pass
         returning patient_id, full_name, birth_date, gender, phone, email, password_hash
     """, (staff_id, full_name, birth_date, gender, phone, email, password_hash))
     return rows[0]
+
+
+def update_patient(patient_id, full_name, birth_date, gender, phone, email, password_hash):
+    rows = query("""
+        update patient
+        set full_name = %s, birth_date = %s, gender = %s, phone = %s, email = %s,
+            password_hash = coalesce(%s, password_hash)
+        where patient_id = %s
+        returning patient_id, full_name, birth_date, gender, phone, email, password_hash
+    """, (full_name, birth_date, gender, phone, email, password_hash, patient_id))
+    return rows[0] if rows else None
 
 
 # ---------- admin ----------

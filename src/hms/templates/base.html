@@ -15,7 +15,7 @@
 
     {% if session.get('role') %}
     {% set menus = {
-      'patient': [('patient.home', 'Dashboard'), ('booking.book', 'Book a visit'), ('patient.history', 'My history')],
+      'patient': [('patient.home', 'Dashboard'), ('booking.book', 'Book a visit'), ('patient.history', 'My history'), ('patient.profile', 'Profile')],
       'doctor': [('doctor.home', 'Today'), ('doctor.patients', 'Patients')],
       'receptionist': [('reception.home', 'Patients'), ('reception.new_patient', 'New patient')],
       'nurse': [],

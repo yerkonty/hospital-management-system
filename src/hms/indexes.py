@@ -52,6 +52,17 @@ def add_patient(row):
         })
 
 
+def update_patient(old_row, new_row):
+    # a renamed patient must disappear from the old words of the trie,
+    # and a changed email must leave the login table.
+    patients.remove(old_row["patient_id"])
+    for word in old_row["full_name"].split():
+        patient_names.remove(word, old_row)
+    if old_row["email"] and old_row["email"] != new_row["email"]:
+        users.remove(old_row["email"].lower())
+    add_patient(new_row)
+
+
 def add_medicine(row):
     medicines.put(row["medicine_id"], row)
     medicine_names.insert(row["name"], row)

@@ -31,6 +31,17 @@ class Trie:
                 return None
         return node
 
+    def remove(self, word, value):
+        node = self._find_node(word)
+        if node is None:
+            return False
+        for i, stored in enumerate(node.values):
+            if stored is value:
+                del node.values[i]
+                self.size -= 1
+                return True
+        return False
+
     def contains(self, word):
         node = self._find_node(word)
         return node is not None and len(node.values) > 0
