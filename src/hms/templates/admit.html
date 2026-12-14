@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Admit patient{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Admit to {{ bed.room_no }} bed {{ bed.bed_no }}</h1>
+    <p class="subtitle">{{ bed.department }}. Find the patient by name, then admit.</p>
+  </div>
+  <a class="btn btn-outline" href="{{ url_for('beds.board') }}">Back to beds</a>
+</div>
+
+<form class="search-bar" method="get">
+  <input class="input" name="q" value="{{ q }}" placeholder="Patient name" autofocus>
+  <button class="btn" type="submit">Search</button>
+</form>
+
+{% if q %}
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Patient</th><th>Phone</th><th>Admission</th></tr></thead>
+    <tbody>
+      {% for p in matches %}
+      <tr>
+        <td>{{ p.full_name }} <span class="muted small">#{{ p.patient_id }}</span></td>
+        <td class="muted">{{ p.phone }}</td>
+        <td>
+          <form method="post" action="{{ url_for('beds.admit', bed_id=bed.bed_id) }}">
+            <input type="hidden" name="patient_id" value="{{ p.patient_id }}">
+            <input type="hidden" name="q" value="{{ q }}">
+            <input class="input input-small" name="reason" placeholder="Reason" maxlength="200" required>
+            <select class="input input-small" name="doctor_id">
+              <option value="">Attending doctor (optional)</option>
+              {% for d in doctors %}<option value="{{ d.doctor_id }}">{{ d.full_name }}</option>{% endfor %}
+            </select>
+            <button class="btn btn-small" type="submit">Admit here</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="3" class="empty">No patients match "{{ q }}"</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

@@ -18,9 +18,9 @@
       'patient': [('patient.home', 'Dashboard'), ('booking.book', 'Book a visit'), ('patient.history', 'My history'), ('patient.profile', 'Profile')],
       'doctor': [('doctor.home', 'Today'), ('doctor.patients', 'Patients'), ('emergency.board', 'Emergency')],
       'receptionist': [('reception.home', 'Patients'), ('reception.new_patient', 'New patient'), ('emergency.board', 'Emergency'), ('staff.my_attendance', 'Attendance')],
-      'nurse': [('emergency.board', 'Emergency'), ('staff.my_attendance', 'Attendance')],
+      'nurse': [('emergency.board', 'Emergency'), ('beds.board', 'Beds'), ('staff.my_attendance', 'Attendance')],
       'pharmacist': [('staff.my_attendance', 'Attendance')],
-      'admin': [('admin.home', 'Dashboard'), ('hospital.doctors', 'Doctors'), ('hospital.departments', 'Departments'), ('staff.index', 'Staff'),('admin.medicines', 'Medicines'), ('admin.audit', 'Audit log')]
+      'admin': [('admin.home', 'Dashboard'), ('hospital.doctors', 'Doctors'), ('hospital.departments', 'Departments'), ('staff.index', 'Staff'), ('beds.board', 'Beds'), ('admin.medicines', 'Medicines'), ('admin.audit', 'Audit log')]
     } %}
     <nav class="navbar">
       <a class="brand" href="{{ url_for('auth.index') }}"><span class="logo">+</span>HMS</a>

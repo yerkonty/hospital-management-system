@@ -13,6 +13,19 @@
     <div class="stat-value {{ 'text-red' if low_count }}">{{ low_count }}</div></div>
 </div>
 
+<div class="card section">
+  <div class="page-head">
+    <p class="section-title">Beds</p>
+    <a class="small" href="{{ url_for('beds.board') }}">Bed board</a>
+  </div>
+  {% set pct = (beds.occupied / beds.total * 100) if beds.total else 0 %}
+  <div class="bar-row">
+    <span class="bar-label">{{ beds.occupied }} / {{ beds.total }} occupied</span>
+    <span class="bar-track"><span class="bar {{ 'bar-red' if pct >= 90 else 'bar-orange' if pct >= 70 }}" style="width: {{ pct | round(1) }}%"></span></span>
+    <span class="bar-value">{{ pct | round | int }}%</span>
+  </div>
+</div>
+
 <div class="grid grid-2 section">
   <div class="card">
     <p class="section-title">Visits per department</p>

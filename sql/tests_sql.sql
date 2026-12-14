@@ -1,4 +1,4 @@
--- constraint tests T1-T4, R2, R7, R8, R12, R15, R16, R17, R18 and R20, plus the new roles and supply stock check.
+-- constraint tests T1-T4, R2, R7, R8, R12, R13, R14, R15, R16, R17, R18 and R20, plus the new roles and supply stock check.
 -- run: psql -U postgres -d hospital -P pager=off -f sql/tests_sql.sql
 -- every test that should fail prints an error, the rest print insert/update.
 -- everything runs inside one transaction that is rolled back at the end,
@@ -106,6 +106,36 @@ insert into bed (room_id, bed_no) values (:ward_id, '1');
 
 \echo '===== R12c: a ward with beds changes type (expect foreign key violation) ====='
 update room set room_type = 'procedure' where room_id = :ward_id;
+
+select bed_id as test_bed from bed where room_id = :ward_id and bed_no = '1' \gset
+insert into staff (full_name, email, role, password_hash)
+values ('Test Admitter', 'test.admitter@hospital.uz', 'nurse', 'x')
+returning staff_id as admitter_id \gset
+insert into patient (full_name, birth_date, gender, phone, password_hash)
+values ('Test Patient Two', '1991-01-01', 'F', '+998901234568', 'x')
+returning patient_id as patient_two \gset
+
+\echo '===== R13: discharge before admission (expect check violation) ====='
+insert into admission (patient_id, bed_id, admitted_by, reason, admitted_at, discharged_at)
+values (:patient_id, :test_bed, :admitter_id, 'test', now(), now() - interval '1 day');
+
+\echo '===== R14a: first active admission (expect success) ====='
+insert into admission (patient_id, bed_id, admitted_by, reason)
+values (:patient_id, :test_bed, :admitter_id, 'test');
+
+\echo '===== R14b: second patient into the same bed (expect unique violation uq_bed_occupied) ====='
+insert into admission (patient_id, bed_id, admitted_by, reason)
+values (:patient_two, :test_bed, :admitter_id, 'test');
+
+\echo '===== R14c: same patient into a second bed (expect unique violation uq_patient_admitted) ====='
+insert into bed (room_id, bed_no) values (:ward_id, '2') returning bed_id as other_bed \gset
+insert into admission (patient_id, bed_id, admitted_by, reason)
+values (:patient_id, :other_bed, :admitter_id, 'test');
+
+\echo '===== R14d: after discharge the bed accepts a new admission (expect success) ====='
+update admission set discharged_at = now() where bed_id = :test_bed and discharged_at is null;
+insert into admission (patient_id, bed_id, admitted_by, reason)
+values (:patient_two, :test_bed, :admitter_id, 'test');
 
 \echo '===== roles: nurse and pharmacist are accepted (expect success) ====='
 insert into staff (full_name, email, role, password_hash)

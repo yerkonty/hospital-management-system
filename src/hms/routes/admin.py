@@ -4,6 +4,7 @@ import psycopg
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from hms import indexes
+from hms.queries_beds import occupancy
 from hms.access import require_role
 from hms.audit import audit_actions, recent_audit
 from hms.ds.min_heap import MinHeap
@@ -39,7 +40,7 @@ def home():
                            by_department=by_department,
                            max_visits=max([row["visits"] for row in by_department] or [1]),
                            lowest=lowest, low_count=low_count, low_limit=LOW_STOCK,
-                           workload=doctor_workload())
+                           workload=doctor_workload(), beds=occupancy())
 
 
 @bp.route("/audit")

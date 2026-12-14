@@ -692,6 +692,56 @@ def test_emergency_flow():
               "and message = 'An emergency case was assigned to you'", (doctor_id,))
 
 
+def test_beds():
+    nurse = sign_in("nurse1@hospital.uz")
+    admin = sign_in("admin@hospital.uz")
+    patient = sign_in("patient1@mail.uz")
+    patient_name = query("select full_name from patient where patient_id = 1")[0]["full_name"]
+    start = query("select now() as t")[0]["t"]
+    free = query("select b.bed_id, b.bed_no, r.room_no from bed b join room r using (room_id) "
+                 "where not exists (select 1 from admission a where a.bed_id = b.bed_id and a.discharged_at is null) "
+                 "order by b.bed_id")
+    assert len(free) >= 2, "needs two free beds"
+    bed, other = free[0], free[1]
+    other_patient = query("select patient_id from patient where patient_id <> 1 and patient_id not in "
+                          "(select patient_id from admission where discharged_at is null) order by patient_id")[0]["patient_id"]
+    try:
+        assert query("select count(*) as n from admission where patient_id = 1 and discharged_at is null")[0]["n"] == 0
+        assert nurse.get(f"/beds/{bed['bed_id']}/admit?q={patient_name.split()[0]}").status_code == 200
+        response = nurse.post(f"/beds/{bed['bed_id']}/admit", data={"patient_id": "1", "reason": "zz-bed-test"},
+                              follow_redirects=True)
+        assert "admitted to" in response.get_data(as_text=True)
+        html = nurse.get("/beds/").get_data(as_text=True)
+        assert patient_name in html and "Occupied" in html
+        assert "admitted to" in patient.get("/notifications/").get_data(as_text=True)
+        assert "Yes, discharge" not in admin.get("/beds/").get_data(as_text=True), "admin sees the board read-only"
+        assert "Beds" in admin.get("/admin/").get_data(as_text=True)
+
+        text = nurse.post(f"/beds/{bed['bed_id']}/admit", data={"patient_id": str(other_patient), "reason": "zz-bed-test"},
+                          follow_redirects=True).get_data(as_text=True)
+        assert "just taken" in text
+        text = nurse.post(f"/beds/{other['bed_id']}/admit", data={"patient_id": "1", "reason": "zz-bed-test"},
+                          follow_redirects=True).get_data(as_text=True)
+        assert "already admitted" in text
+        assert query("select count(*) as n from admission where discharged_at is null and reason = 'zz-bed-test'")[0]["n"] == 1
+        assert query("select count(*) as n from admission where patient_id = 1 and discharged_at is null")[0]["n"] == 1
+
+        admission_id = query("select admission_id from admission where patient_id = 1 and discharged_at is null")[0]["admission_id"]
+        assert sign_in("pharmacist1@hospital.uz").post(f"/beds/admissions/{admission_id}/discharge").status_code == 403
+        assert patient.get("/beds/").status_code == 403
+        assert admin.post(f"/beds/admissions/{admission_id}/discharge").status_code == 403
+        nurse.post(f"/beds/admissions/{admission_id}/discharge")
+        assert query("select discharged_at from admission where admission_id = %s", (admission_id,))[0]["discharged_at"]
+        assert patient_name not in nurse.get("/beds/").get_data(as_text=True).split("Recent discharges")[0]
+        assert "discharged from" in patient.get("/notifications/").get_data(as_text=True)
+        text = nurse.post(f"/beds/admissions/{admission_id}/discharge", follow_redirects=True).get_data(as_text=True)
+        assert "already discharged" in text
+        print("Beds: all tests passed")
+    finally:
+        query("delete from admission where reason = 'zz-bed-test'")
+        query("delete from notification where patient_id = 1 and kind = 'admission' and created_at >= %s", (start,))
+
+
 if __name__ == "__main__":
     test_roles_and_r6()
     test_t5_full_visit()
@@ -712,3 +762,4 @@ if __name__ == "__main__":
     test_deactivate_and_role_change()
     test_triage_order()
     test_emergency_flow()
+    test_beds()

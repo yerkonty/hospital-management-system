@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Beds{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Beds</h1>
+    <p class="subtitle">{{ stats.occupied }} of {{ stats.total }} beds occupied · {{ stats.total - stats.occupied }} free</p>
+  </div>
+</div>
+
+<div class="grid grid-2-equal">
+  {% for w in wards %}
+  {% set total = w.beds | length %}
+  <div class="card">
+    <div class="page-head">
+      <p class="section-title">{{ w.room_no }} <span class="muted small">{{ w.department }}</span></p>
+      <span class="pill {{ 'pill-red' if w.occupied == total else 'pill-orange' if w.occupied * 2 >= total else 'pill-green' }}">{{ total - w.occupied }} free</span>
+    </div>
+    <div class="bar-row">
+      <span class="bar-label">Occupied</span>
+      <span class="bar-track"><span class="bar {{ 'bar-red' if w.occupied == total else 'bar-orange' if w.occupied * 2 >= total }}"
+        style="width: {{ (w.occupied / total * 100) | round(1) }}%"></span></span>
+      <span class="bar-value">{{ w.occupied }}/{{ total }}</span>
+    </div>
+    <div class="grid grid-3 section">
+      {% for b in w.beds %}
+      <div class="card">
+        <div class="stat-label">Bed {{ b.bed_no }}</div>
+        {% if b.admission_id %}
+        <span class="pill pill-red">Occupied</span>
+        <p><strong>{{ b.patient }}</strong></p>
+        <p class="muted small">Since {{ b.admitted_at.strftime('%d.%m %H:%M') }}{% if b.doctor %} · {{ b.doctor }}{% endif %}</p>
+        {% if session['role'] == 'nurse' %}
+        <form method="post" action="{{ url_for('beds.discharge', admission_id=b.admission_id) }}"
+              data-confirm-title="Discharge this patient?"
+              data-confirm="{{ b.patient }} will be discharged from {{ w.room_no }} bed {{ b.bed_no }} and the bed becomes free."
+              data-confirm-ok="Yes, discharge"
+              data-confirm-cancel="No, keep admitted">
+          <button class="btn btn-outline btn-small btn-danger" type="submit">Discharge</button>
+        </form>
+        {% endif %}
+        {% else %}
+        <span class="pill pill-green">Free</span>
+        {% if session['role'] == 'nurse' %}
+        <p><a class="btn btn-outline btn-small" href="{{ url_for('beds.admit_form', bed_id=b.bed_id) }}">Admit patient</a></p>
+        {% endif %}
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <div class="card empty">No wards with beds.</div>
+  {% endfor %}
+</div>
+
+<p class="section-title">Recent discharges</p>
+<div class="card table-card">
+  <table>
+    <thead><tr><th>Patient</th><th>Bed</th><th>Admitted</th><th>Discharged</th></tr></thead>
+    <tbody>
+      {% for d in discharges %}
+      <tr>
+        <td>{{ d.patient }}</td>
+        <td>{{ d.room_no }} bed {{ d.bed_no }}</td>
+        <td>{{ d.admitted_at.strftime('%d.%m %H:%M') }}</td>
+        <td>{{ d.discharged_at.strftime('%d.%m %H:%M') }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="4" class="empty">No discharges yet</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted small">A bed is occupied while an admission without a discharge time exists. Two unique indexes keep one patient per bed and one bed per patient.</p>
+{% endblock %}
