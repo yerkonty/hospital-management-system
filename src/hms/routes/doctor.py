@@ -19,7 +19,10 @@ bp = Blueprint("doctor", __name__, url_prefix="/doctor")
 @bp.route("/")
 def home():
     doctor_id = require_role("doctor")
-    day = date.fromisoformat(request.args.get("day", date.today().isoformat()))
+    try:
+        day = date.fromisoformat(request.args.get("day", date.today().isoformat()))
+    except ValueError:
+        day = date.today()
 
     # waiting patients go into a min-heap keyed by visit time:
     # peek() is the next patient in O(1), each pop() is O(log n).
