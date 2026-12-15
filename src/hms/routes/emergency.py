@@ -20,7 +20,7 @@ SEVERITY = {
 
 @bp.route("/")
 def board():
-    user_id = require_role("nurse", "doctor", "receptionist")
+    user_id = require_role("nurse", "doctor", "receptionist", "admin")
 
     # the key (severity, arrived_at, case_id) puts the most severe case at the root,
     # ties go to whoever arrived first, and case_id keeps keys unique so rows are never compared.

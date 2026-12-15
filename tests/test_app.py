@@ -633,6 +633,13 @@ def test_triage_order():
         query("delete from notification where message like '%%zz-%%'")
 
 
+def test_admin_sees_every_dashboard_link():
+    admin = sign_in("admin@hospital.uz")
+    page = admin.get("/admin/").get_data(as_text=True)
+    for link in set(re.findall(r'class="view-all" href="(/[^"]*)"', page)):
+        assert admin.get(link).status_code == 200, f"dashboard link {link} is broken for the admin"
+
+
 def test_emergency_flow():
     nurse = sign_in("nurse1@hospital.uz")
     reception = sign_in("reception1@hospital.uz")
@@ -892,6 +899,7 @@ if __name__ == "__main__":
     test_admin_adds_staff()
     test_deactivate_and_role_change()
     test_triage_order()
+    test_admin_sees_every_dashboard_link()
     test_emergency_flow()
     test_beds()
     test_pharmacy_stock()
