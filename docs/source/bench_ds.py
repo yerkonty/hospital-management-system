@@ -56,7 +56,7 @@ for n in (200, 5000, 50000):
           "list-filter(all) %.2f" % rt(flt_all, reps))
 
 print("== top-5 smallest: MinHeap vs sorted()[:5] (microseconds)")
-for n in (40, 5000, 50000):
+for n in (200, 5000, 50000):
     data = [random.randint(0, 1000) for _ in range(n)]
     def heap5():
         h = MinHeap()
