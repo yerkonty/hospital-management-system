@@ -94,7 +94,7 @@ At start-up <code>indexes.build()</code> reads users, patients and medicines fro
 <h3>Other options and why not</h3>
 <table>
 <tr><th style="width:26%">Alternative</th><th>Why we did not choose it</th></tr>
-<tr><td>List / array with scanning</td><td>Search is O(n). In the benchmark (section 8) with 50,000 keys it takes 936 µs against 0.98 µs for our table</td></tr>
+<tr><td>List / array with scanning</td><td>Search is O(n). In the benchmark (section 8) with 50,000 keys it takes 1,479 µs against 1.63 µs for our table</td></tr>
 <tr><td>Sorted array + binary search</td><td>Search O(log n), but insert O(n) (shifting items); we need a fast <code>put</code> when someone registers</td></tr>
 <tr><td>Binary search tree / AVL</td><td>O(log n) for everything; more code; we do not need ordered keys (we only search by exact key)</td></tr>
 <tr><td>Built-in <code>dict</code></td><td>It is also a hash table and it is faster (C). We wrote our own because the course asks us to implement the structure ourselves (see question 4)</td></tr>
@@ -146,7 +146,7 @@ tree:          09:00
 <tr><td>Sorted list</td><td>Insert is O(n)</td></tr>
 <tr><td>Built-in <code>heapq</code></td><td>Faster (C), but the course asks for our own implementation</td></tr>
 </table>
-<div class="warn box"><b class="t">Be honest about the benchmark</b>In the benchmark (section 8) the built-in <code>sorted()</code> is faster than our heap in absolute time: it is written in C and the heap is in Python. For 40 medicines the difference is not noticeable (17 µs against 0.5 µs). If asked, say: "We chose the heap for the right asymptotics and because the queue is dynamic, while <code>sorted</code> always re-sorts everything." Do not claim the heap is faster than <code>sorted</code> on our data.</div>
+<div class="warn box"><b class="t">Be honest about the benchmark</b>In the benchmark (section 8) the built-in <code>sorted()</code> is faster than our heap in absolute time: it is written in C and the heap is in Python. For 200 items the difference is not noticeable (98 µs against 5 µs). If asked, say: "We chose the heap for the right asymptotics and because the queue is dynamic, while <code>sorted</code> always re-sorts everything." Do not claim the heap is faster than <code>sorted</code> on our data.</div>
 
 <h2 class="pb">5. Trie (prefix tree)</h2>
 <h3>What it is, in simple words</h3>
@@ -183,7 +183,7 @@ tree:          09:00
 <table>
 <tr><th style="width:30%">Alternative</th><th>Why not</th></tr>
 <tr><td>SQL <code>LIKE 'Am%'</code> on every key press</td><td>A trip to the database on every key. At our size the database answers fast (0.012 ms for 40 medicines), but as data and users grow it means load and network delay</td></tr>
-<tr><td>List + <code>startswith</code></td><td>O(n) per query: with 50,000 words 875 µs against 4 µs for the trie (benchmark)</td></tr>
+<tr><td>List + <code>startswith</code></td><td>O(n) per query: with 50,000 words 1,293 µs against 6 µs for the trie (benchmark)</td></tr>
 <tr><td>Sorted array + binary search</td><td>Works for a prefix, but insert is O(n); patients are registered on the fly</td></tr>
 <tr><td>Array of 26 children per node</td><td>Faster, but it does not handle spaces, digits and hyphens in names. A hash table in the node accepts any character</td></tr>
 </table>
@@ -225,28 +225,28 @@ tree:          09:00
 <h3>Comparison 1. Lookup by key: HashTable against a list scan</h3>
 <table>
 <tr><th>Keys (n)</th><th>HashTable, µs</th><th>List scan, µs</th><th>Built-in dict, µs</th></tr>
-<tr><td>200 (like our patients)</td><td>0.81</td><td>3.51</td><td>0.03</td></tr>
-<tr><td>5,000</td><td>0.92</td><td>92.22</td><td>0.04</td></tr>
-<tr><td>50,000</td><td>0.98</td><td>935.57</td><td>0.05</td></tr>
+<tr><td>200 (like our patients)</td><td>1.18</td><td>5.06</td><td>0.06</td></tr>
+<tr><td>5,000</td><td>1.27</td><td>146.14</td><td>0.05</td></tr>
+<tr><td>50,000</td><td>1.63</td><td>1,478.53</td><td>0.06</td></tr>
 </table>
 <p>Conclusion: the HashTable time hardly grows with n (this is O(1)), the scan grows linearly. At our scale (200) the difference is small, but as data grows it becomes huge. The built-in dict is tens of times faster than our table because it is written in C.</p>
 <h3>Comparison 2. Prefix suggestions: Trie against a list filter</h3>
 <table>
 <tr><th>Words (n)</th><th>Trie, µs</th><th>List filter, µs</th></tr>
-<tr><td>200</td><td>1.75</td><td>3.49</td></tr>
-<tr><td>5,000</td><td>2.08</td><td>88.04</td></tr>
-<tr><td>50,000</td><td>4.09</td><td>874.78</td></tr>
+<tr><td>200</td><td>2.54</td><td>5.19</td></tr>
+<tr><td>5,000</td><td>2.92</td><td>145.46</td></tr>
+<tr><td>50,000</td><td>6.08</td><td>1,292.52</td></tr>
 </table>
 <p>Conclusion: the trie hardly depends on n, the filter grows linearly.</p>
 <h3>Comparison 3 (honest). MinHeap against <code>sorted()</code></h3>
 <table>
 <tr><th>Task</th><th>MinHeap, µs</th><th>sorted(), µs</th></tr>
-<tr><td>Top-5 of 40 (our medicines)</td><td>17.5</td><td>0.5</td></tr>
-<tr><td>Top-5 of 5,000</td><td>1,830</td><td>372</td></tr>
-<tr><td>Top-5 of 50,000</td><td>78,714</td><td>4,732</td></tr>
-<tr><td>Queue of 2,000 cases: push all, pop all</td><td>4,709</td><td>155</td></tr>
+<tr><td>Top-5 of 200</td><td>98.0</td><td>4.7</td></tr>
+<tr><td>Top-5 of 5,000</td><td>2,971</td><td>560</td></tr>
+<tr><td>Top-5 of 50,000</td><td>140,743</td><td>7,521</td></tr>
+<tr><td>Queue of 2,000 cases: push all, pop all</td><td>7,222</td><td>217</td></tr>
 </table>
-<div class="bad box"><b class="t">Do not say "the heap is faster than sorting"</b>In Python, <code>sorted()</code> beats our heap because it is written in C. The heap's advantage is theoretical: <code>peek</code> is O(1) and adding a new item is O(log n) without re-sorting. An honest answer: "with 40 medicines the difference is microseconds; we chose the heap for the right asymptotics and because the course asks us to implement it ourselves."</div>
+<div class="bad box"><b class="t">Do not say "the heap is faster than sorting"</b>In Python, <code>sorted()</code> beats our heap because it is written in C. The heap's advantage is theoretical: <code>peek</code> is O(1) and adding a new item is O(log n) without re-sorting. An honest answer: "with 200 items the difference is microseconds; we chose the heap for the right asymptotics and because the course asks us to implement it ourselves."</div>
 <h3>Comparison 4. SQL <code>LIKE</code> and our trie: where do we go</h3>
 <p>The query <code>name like 'Am%'</code> on the local database with 40 medicines runs in 0.012 ms (plan: Seq Scan, there is no index for <code>like</code>). So <b>the computation inside the database is fast too</b>. The argument for the trie is different: (1) no trip to the database on every key press (network, connection: each of our database calls opens a new connection, <code>db.py:12-22</code>), (2) no database load when users grow. The price: process memory and the need to keep the index in sync with the database.</p>
 
@@ -318,11 +318,11 @@ tree:          09:00
 <div class="qa"><div class="q">1. Which data structures did you use?</div><div class="a">HashTable, MinHeap and Trie, all implemented from scratch. Also a HashTable inside the Trie for the children of a node.</div><div class="w">Where: <code>ds/*.py</code>, the map in section 2.</div></div>
 <div class="qa"><div class="q">2. How does your hash table work? How do you handle collisions?</div><div class="a">Chaining: a bucket is a list of pairs. The hash is <code>h = h*31 + ord(ch)</code> over the characters of the key, then <code>% capacity</code>. If the key already exists, the value is replaced.</div><div class="w">Where: <code>hash_table.py:7-23</code>.</div></div>
 <div class="qa"><div class="q">3. When and why does the table grow?</div><div class="a">When <code>size/capacity &gt; 0.75</code>: the capacity doubles and all keys are inserted again, because the bucket number depends on the capacity. One resize costs O(n), but it is rare, so on average <code>put</code> stays O(1) (amortized).</div><div class="w">Where: <code>hash_table.py:22, 48-55</code>.</div></div>
-<div class="qa"><div class="q">4. Why did you not use the built-in dict?</div><div class="a">A dict is also a hash table, and it is faster. The course asks us to show the structure ourselves, so we implemented it and can explain how it works. In the benchmark our HashTable behaves like O(1): 0.81 µs with 200 keys and 0.98 µs with 50,000.</div></div>
+<div class="qa"><div class="q">4. Why did you not use the built-in dict?</div><div class="a">A dict is also a hash table, and it is faster. The course asks us to show the structure ourselves, so we implemented it and can explain how it works. In the benchmark our HashTable behaves like O(1): 1.18 µs with 200 keys and 1.63 µs with 50,000.</div></div>
 <div class="qa"><div class="q">5. What is the worst case of a hash table?</div><div class="a">All keys in one bucket: O(n) per operation. A good hash function and resizing at 0.75 make this unlikely; in the benchmark the longest chain was 2-4 items.</div></div>
 <div class="qa"><div class="q">6. Why a hash table at all, if you have a database?</div><div class="a">Sign-in and the role check happen on every click. A database query on every click is a network trip. In memory it is O(1).</div><div class="w">Where: <code>access.py:19</code>, <code>auth.py:50</code>.</div></div>
 <div class="qa"><div class="q">7. How does the heap work? What are the index formulas?</div><div class="a">It is an array. Parent <code>(i-1)//2</code>, children <code>2i+1</code> and <code>2i+2</code>. Push: append to the end and "float up". Pop: swap the root with the last item, remove it, "sink down". Both are O(log n) because the tree height is log n.</div><div class="w">Where: <code>min_heap.py:5-16, 29-51</code>.</div></div>
-<div class="qa"><div class="q">8. Why a heap, if SQL has ORDER BY?</div><div class="a">ORDER BY sorts everything again on every request. The heap gives the minimum in O(1), the next one in O(log n), and accepts a new item in O(log n) without re-sorting.</div><div class="w">Honestly: with 40 medicines the difference is not visible, and Python's <code>sorted()</code> is faster in absolute time (section 8).</div></div>
+<div class="qa"><div class="q">8. Why a heap, if SQL has ORDER BY?</div><div class="a">ORDER BY sorts everything again on every request. The heap gives the minimum in O(1), the next one in O(log n), and accepts a new item in O(log n) without re-sorting.</div><div class="w">Honestly: with 200 items the difference is not visible, and Python's <code>sorted()</code> is faster in absolute time (section 8).</div></div>
 <div class="qa"><div class="q">9. How does emergency triage work?</div><div class="a">The heap key is the tuple <code>(severity, arrived_at, case_id)</code>. Python compares from the left: severity first (1 = resuscitation), then the earlier arrival time, and <code>case_id</code> makes keys unique.</div><div class="w">Where: <code>emergency.py:27-38</code>, test <code>test_ds.py:62</code>.</div></div>
 <div class="qa"><div class="q">10. How does the doctor's queue work?</div><div class="a">Visits with status booked go into the heap by time. The first <code>pop</code> is the "next patient", the rest in order are the waiting ones.</div><div class="w">Where: <code>doctor.py:26-37</code>.</div></div>
 <div class="qa"><div class="q">11. Why a trie, if PostgreSQL has LIKE 'Am%'?</div><div class="a">LIKE is a trip to the database on every key press. The trie answers from memory in O(L), where L is the prefix length, independent of the number of medicines. The cost is memory and the need to keep it in sync. It is a trade of speed for memory.</div></div>
