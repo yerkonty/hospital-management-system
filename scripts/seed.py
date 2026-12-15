@@ -337,8 +337,9 @@ def main():
                 add_visit(cur, patient_id, doctor, appt_date, appt_time, status, medicines)
 
             demo_doctor = doctors[0]
-            for appt_time in work_slots(demo_doctor)[1::2][:7]:
-                status = "completed" if appt_time < now else "booked"
+            for index, appt_time in enumerate(work_slots(demo_doctor)[1::2][:7]):
+                # the last visits stay booked even late in the day, so the demo always has a queue
+                status = "completed" if appt_time < now and index < 2 else "booked"
                 visit(random.choice(patient_ids[1:]), demo_doctor, today, appt_time, status)
 
             demo_patient = patient_ids[0]
