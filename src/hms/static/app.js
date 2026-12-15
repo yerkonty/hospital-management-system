@@ -79,3 +79,17 @@ document.querySelectorAll("input[data-filter]").forEach((input) => {
     }
   });
 });
+
+// the room list follows the chosen department: rooms of other departments are hidden
+document.querySelectorAll("select[data-department-from]").forEach((rooms) => {
+  const department = document.querySelector(rooms.dataset.departmentFrom);
+  const sync = () => {
+    for (const option of rooms.options) {
+      if (!option.dataset.department) continue;
+      option.hidden = option.dataset.department !== department.value;
+      if (option.hidden && option.selected) rooms.value = "";
+    }
+  };
+  department.addEventListener("change", sync);
+  sync();
+});

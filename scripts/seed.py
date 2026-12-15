@@ -299,6 +299,11 @@ def main():
                 doctors.append({"id": cur.fetchone()["doctor_id"], "start_hour": start_hour,
                                 "diagnoses": diagnoses, "department_id": department_id})
 
+            # spare consultation rooms, so the admin can give a room to a new doctor
+            for index in range(len(departments)):
+                for _ in range(2):
+                    add_room(index, "C", "consultation")
+
             patient_ids = []
             patient_names = []
             for i in range(200):
@@ -358,7 +363,7 @@ def main():
 
             seed_hospital(cur, today, doctors, wards, patient_ids, patient_names, staff_ids)
 
-    print("Seed done: 7 staff, 6 departments, 25 rooms, 15 doctors, 200 patients, 40 medicines, "
+    print("Seed done: 7 staff, 6 departments, 37 rooms, 15 doctors, 200 patients, 40 medicines, "
           f"{created + 12} appointments, 20 beds, 27 admissions, 13 emergency cases, "
           "15 supplies, attendance and notifications")
 

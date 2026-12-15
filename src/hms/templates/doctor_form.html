@@ -37,14 +37,14 @@
     </div>
     <div class="field">
       <label for="room_id">Consultation room</label>
-      <select class="input {{ 'input-error' if errors.room_id }}" id="room_id" name="room_id">
+      <select class="input {{ 'input-error' if errors.room_id }}" id="room_id" name="room_id" data-department-from="#department_id">
         <option value="">No room</option>
         {% for r in rooms %}
-        <option value="{{ r.room_id }}" {{ 'selected' if form.room_id == r.room_id | string }}>{{ r.room_no }} ({{ r.department }})</option>
+        <option value="{{ r.room_id }}" data-department="{{ r.department_id }}" {{ 'selected' if form.room_id == r.room_id | string }}>{{ r.room_no }} ({{ r.department }})</option>
         {% endfor %}
       </select>
       {% if errors.room_id %}<div class="field-error">{{ errors.room_id }}</div>{% endif %}
-      <div class="muted small">The room must belong to the chosen department. Rooms used by another doctor are hidden.</div>
+      <div class="muted small">Only free rooms of the chosen department are listed. Add rooms on the department page.</div>
     </div>
 
     {{ field('work_start', 'Works from', 'time') }}
