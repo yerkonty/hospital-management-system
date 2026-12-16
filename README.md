@@ -72,6 +72,7 @@ sql/
   queries.sql       Q1-Q6 for psql
   tests_sql.sql     T1-T4 and rule tests, rolled back at the end
 scripts/
+  bench_ds.py       benchmark: our structures against list scans (python scripts/bench_ds.py)
   init_db.py        recreate the schema, pin the timezone, fill it with seed data
   seed.py           demo data (Faker)
 src/hms/
@@ -96,14 +97,7 @@ tests/
 docs/
   modules-plan.md   design of the modules, roles and schema
   design/           design concepts and screenshots of every role
-  *.pdf, source/    presentation, report and Q&A with their HTML sources
 render.yaml         Render deploy config
-```
-
-To rebuild a PDF after editing its HTML source (Windows, Edge):
-
-```powershell
-& "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless=new --no-pdf-header-footer --print-to-pdf="docs\HMS_Presentation.pdf" "file:///$((Resolve-Path docs\source\slides.html) -replace '\\','/')"
 ```
 
 ## Setup

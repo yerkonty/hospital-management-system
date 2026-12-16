@@ -639,7 +639,7 @@ _Scope change: prescription dispensing was cut by the team; M7 is a medicine sto
 - Done-check: the four commands. Smoke: doctor1 completes a visit with quantity 2; pharmacist1 dispenses it and stock drops by 2; patient1 history shows Dispensed; using gloves below the reorder level lights the pharmacist's badge.
 - Commit: `Add prescription dispensing and medical supply inventory`
 
-After batch 7, separately and optional: update `docs/DEFENSE.md` with the new rules R7-R20, the triage heap, and a 2-minute demo path for the new roles.
+After batch 7, separately and optional: write defence notes with the new rules R7-R20, the triage heap, and a 2-minute demo path for the new roles.
 
 ## 6. Risks and open questions
 

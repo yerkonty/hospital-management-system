@@ -1,5 +1,5 @@
 import sys, time, random, string
-sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2] / "src"))
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1] / "src"))
 from hms.ds.hash_table import HashTable
 from hms.ds.min_heap import MinHeap
 from hms.ds.trie import Trie
